@@ -115,7 +115,7 @@ End users do not need `build/`. The separate upgrade and rollback test, `node te
 
 ## Optional Geekworm Mail skill
 
-Copy the [skill directory](skills/geekworm-mail/SKILL.md) to `%USERPROFILE%\.codex\skills\geekworm-mail`. Copy profile.example.md and signature.example.html from references to the installed skill root as `profile.md` and `signature.html`. Set your account, CC rules and full sign-off. Preserve your profile and signature on upgrades and keep credentials out of them.
+Copy the contents of [skill/](skill/) into `%USERPROFILE%\.codex\skills\geekworm-mail`. Copy profile.example.md and signature.example.html from references to the installed skill root as `profile.md` and `signature.html`. Set your account, CC rules and full sign-off. Preserve your profile and signature on upgrades and keep credentials out of them.
 
 Restart Codex and try “$geekworm-mail list new mail” in a fresh chat. The assistant adds the signature before preview. Direct CLI and MCP calls leave the body unchanged.
 
