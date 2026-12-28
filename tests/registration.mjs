@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { join, resolve } from 'node:path'
 import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 
 mkdirSync('build/runs', { recursive: true })
@@ -46,6 +47,34 @@ for (const lite of [false, true]) {
     assert.equal(out.status, json.status === 'ok' ? 0 : 1)
     return json.data ?? json.code
   }
+  function failure(pattern, ...args) {
+    const out = spawnSync(lite ? process.execPath : target, lite ? [target, ...args] : args,
+      { env, cwd: home, windowsHide: true, encoding: 'utf8', timeout: 15000 })
+    assert.equal(out.status, 1)
+    assert.equal(out.stdout, '')
+    assert.match(out.stderr, pattern)
+    assert(!out.stderr.includes('private-placeholder'))
+    return out.stderr
+  }
+  failure(/config.ini.*INI_MISSING/, '--check')
+  failure(/--register codex.*INVALID_INPUT/, '--register')
+  copyFileSync('packaging/config.ini', join(dir, 'config.ini'))
+  failure(/尚未配置邮箱.*NO_ACCOUNTS/, '--check')
+  if (!lite) {
+    const active = spawn(target, ['mcp'], { env, cwd: home, windowsHide: true })
+    const closed = once(active, 'close')
+    try {
+      await once(active, 'spawn')
+      assert.equal(run('--uninstall','--confirmed'), 'EXE_BUSY')
+      const message = failure(/Codex、WorkBuddy.*EXE_BUSY/, '--uninstall', '--confirmed')
+      assert.match(message, /卸载失败/)
+      assert(existsSync(target))
+      console.log(message.trim())
+    } finally {
+      active.stdin.end()
+      await closed
+    }
+  }
   const cfg = join(codex, 'config.toml'), json = join(wb, 'mcp.json')
   const read = path => readFileSync(path, 'utf8')
   const old = "# keep\n[mcp_servers.other]\ncommand = 'private-placeholder'\n"
@@ -69,10 +98,12 @@ for (const lite of [false, true]) {
   const good = read(json)
   writeFileSync(json, '{broken')
   assert.equal(run('--register','workbuddy'),'INVALID_WORKBUDDY_CONFIG')
+  failure(/mcp.json.*INVALID_WORKBUDDY_CONFIG/, '--register', 'workbuddy')
   assert.equal(read(json),'{broken')
   writeFileSync(json,'{"mcpServers":{"geekworm_mail":{"command":"other"}}}')
   assert.equal(run('--unregister','workbuddy'),'CLIENT_ENTRY_CONFLICT')
   assert.equal(run('--register','workbuddy'),'CLIENT_ENTRY_CONFLICT')
+  failure(/--status.*CLIENT_ENTRY_CONFLICT/, '--register', 'workbuddy')
   writeFileSync(json, good)
   assert.equal(run('--register','codex').changed,true)
   const preview = run('--uninstall')

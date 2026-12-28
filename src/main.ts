@@ -12,7 +12,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { Store } from './store'
 import { address, MailError } from './model'
 import { promptPassword, saveSecret, secretPath } from './local'
-import { importIni, check, desktopCheck, hints } from './setup'
+import { importIni, check, desktopCheck, explain } from './setup'
 
 declare const VERSION: string
 
@@ -355,13 +355,13 @@ MCP 管理
   --json      帮助、版本、连接检查、状态、注册、取消注册和卸载输出 JSON`
   }
   if (op === '--version') return title
-  if (op === '--check') return ['邮箱  ' + d.address, 'IMAP  ' + (hints[d.imap] ?? d.imap),
-    'SMTP  ' + (hints[d.smtp] ?? d.smtp)].join('\n')
-  const states: Record<string, string> = { registered: '已注册', absent: '未注册', conflict: '配置冲突',
-    invalid: '配置无效', disabled: '已禁用' }
+  if (op === '--check') return ['邮箱  ' + d.address, 'IMAP  ' + explain(d.imap),
+    'SMTP  ' + explain(d.smtp)].join('\n')
+  const states: Record<string, string> = { registered: '已注册', absent: '未注册', conflict: '配置冲突，请核对现有 geekworm_mail 的启动路径',
+    invalid: '无法读取配置，请检查文件格式和权限', disabled: '已禁用，可在客户端的 MCP 设置中启用' }
   if (op === '--status') {
     const { clients, paths } = data as Record<string, Record<string, string>>
-    return [title, '程序  ' + d.program, '用户 PATH  ' + (d.userPath == null ? '未知' : d.userPath ? '已加入' : '未加入'),
+    return [title, '程序  ' + d.program, '用户 PATH  ' + (d.userPath == null ? '未知，请检查用户环境变量和临时目录权限' : d.userPath ? '已加入' : '未加入'),
       ...Object.entries(clients).map(([key, state]) => key + '  ' + (states[state] ?? state) + '  ' + paths[key])].join('\n')
   }
   if (op === '--uninstall') {
@@ -382,7 +382,7 @@ if (op === '--mcp-config' && !args.length) {
   })
 } else if (op === 'mcp' && !args.length) {
   mcp().catch((e) => {
-    console.error(e instanceof MailError ? e.message : 'MCP_START_FAILED')
+    console.error(explain(e instanceof MailError ? e.message : 'MCP_START_FAILED'))
     process.exitCode = 1
   })
 } else {
@@ -390,7 +390,7 @@ if (op === '--mcp-config' && !args.length) {
   const text = (management || args.includes('--help')) && !args.includes('--json')
   result(() => cli(op, management ? args.filter(arg => arg !== '--json') : args)).then((out) => {
     if (!text) console.log(JSON.stringify(out))
-    else if (out.code) console.error(hints[out.code] ?? '操作失败，请检查参数和配置。', out.code)
+    else if (out.code) console.error(explain(out.code, op))
     else console.log(display(op, out.data))
     if (out.status !== 'ok') process.exitCode = 1
   })

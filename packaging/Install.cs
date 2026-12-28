@@ -24,7 +24,7 @@ internal static class Install
     {
         if (raw.Split(';').Any(p => Matches(p, folder, expand))) return raw;
         string updated = raw + (raw.Length == 0 || raw.EndsWith(";") ? "" : ";") + folder;
-        if (updated.Length >= 32767) throw new InvalidOperationException("User PATH too long.");
+        if (updated.Length >= 32767) throw new InvalidOperationException("用户 PATH 过长。请先清理无效路径，或跳过安装，直接在解压目录运行。");
         return updated;
     }
 
@@ -112,11 +112,11 @@ internal static class Install
             bool changed;
             using (var key = Registry.CurrentUser.OpenSubKey("Environment", !check && !status))
             {
-                if (key == null) throw new InvalidOperationException("无法访问用户环境变量。");
+                if (key == null) throw new InvalidOperationException("无法访问用户环境变量。请联系管理员检查权限，或直接在解压目录运行。");
                 var value = key.GetValue("Path", null, RegistryValueOptions.DoNotExpandEnvironmentNames);
                 var kind = value == null ? RegistryValueKind.ExpandString : key.GetValueKind("Path");
                 if (kind != RegistryValueKind.String && kind != RegistryValueKind.ExpandString)
-                    throw new InvalidOperationException("用户 PATH 类型异常。");
+                    throw new InvalidOperationException("用户 PATH 格式异常。请联系管理员核对环境变量，或直接在解压目录运行。");
                 string raw = (string)value ?? "";
                 bool expand = kind == RegistryValueKind.ExpandString;
                 if (status) return raw.Split(';').Any(p => Matches(p, folder, expand)) ? 10 : 0;
