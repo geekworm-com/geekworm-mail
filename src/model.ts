@@ -7,17 +7,17 @@ export const address = z
   .trim()
   .email()
   .transform((s) => s.toLowerCase())
-const server = (host: string, port: number) =>
-  z
-    .object({
-      host: z
-        .string()
-        .regex(/^[a-zA-Z0-9.-]+$/)
-        .default(host),
-      port: z.number().int().min(1).max(65535).default(port),
-    })
-    .strict()
-    .default({})
+export const server = z
+  .object({
+    host: z.string().regex(/^[a-zA-Z0-9.-]+$/),
+    port: z.number().int().min(1).max(65535),
+    security: z.enum(['ssl', 'starttls']).optional(),
+  })
+  .strict()
+  // Keep legacy implicit TLS settings byte-compatible with the DPAPI credential binding.
+  .transform(({ host, port, security }) =>
+    security === 'starttls' ? { host, port, security } : { host, port },
+  )
 const folders = z.array(z.string().min(1)).optional()
 export const configuration = z
   .array(
@@ -26,8 +26,8 @@ export const configuration = z
         address,
         name: z.string().default(''),
         default: z.boolean().default(false),
-        imap: server('imap.exmail.qq.com', 993),
-        smtp: server('smtp.exmail.qq.com', 465),
+        imap: server,
+        smtp: server,
         aliases: z.array(address).default([]),
         cc: z.array(address).default([]),
         include: folders,

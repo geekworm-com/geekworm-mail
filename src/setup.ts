@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline/promises'
-import { address, configuration, MailError } from './model'
+import { address, server, MailError } from './model'
 import { Store } from './store'
 import { saveSecret } from './local'
 import { connection } from './imap'
@@ -12,7 +12,7 @@ const file = join(__dirname, 'config.ini')
 
 function readIni() {
   const stat = lstatSync(file, { throwIfNoEntry: false })
-  if (!stat) return
+  if (!stat) throw new MailError('INI_MISSING')
   if (!stat.isFile() || stat.nlink !== 1 || stat.size > 16384) throw new MailError('INVALID_INI')
   const raw = readFileSync(file, 'utf8')
   const lines = raw
@@ -21,57 +21,89 @@ function readIni() {
     .map((s) => s.trim())
     .filter((s) => s && !/^[#;]/.test(s))
   if (lines.shift()?.toLowerCase() !== '[mail]') throw new MailError('INVALID_INI')
-  const values = new Map<string, string>()
+  const sections = new Map<string, Map<string, string>>()
+  let section = 'mail'
+  sections.set(section, new Map())
   for (const line of lines) {
-    const m = /^(email|password)\s*=\s*(.*)$/i.exec(line)
-    if (!m || values.has(m[1].toLowerCase()) || /[\0\uFFFD]/.test(line))
+    const header = /^\[(imap|smtp)\]$/i.exec(line)
+    if (header) {
+      section = header[1].toLowerCase()
+      if (sections.has(section)) throw new MailError('INVALID_INI')
+      sections.set(section, new Map())
+      continue
+    }
+    const m = /^([a-z]+)\s*=\s*(.*)$/i.exec(line)
+    const keys = section === 'mail' ? ['email', 'password'] : ['host', 'port', 'security']
+    const values = sections.get(section)!
+    if (
+      !m ||
+      !keys.includes(m[1].toLowerCase()) ||
+      values.has(m[1].toLowerCase()) ||
+      /[\0\uFFFD]/.test(line)
+    )
       throw new MailError('INVALID_INI')
     values.set(m[1].toLowerCase(), m[2])
   }
+  const values = sections.get('mail')!
   if (values.size !== 2) throw new MailError('INVALID_INI')
   const password = values.get('password')!
+  function endpoint(name: string) {
+    const fields = sections.get(name)
+    if (!fields || !fields.has('security')) throw new MailError('INI_SERVERS_REQUIRED')
+    const host = fields.get('host')
+    const port = fields.get('port')
+    if (!host || !port || !/^\d+$/.test(port)) throw new MailError('INVALID_INI')
+    return server.parse({ host, port: Number(port), security: fields.get('security')?.toLowerCase() })
+  }
+  const imap = endpoint('imap')
+  const smtp = endpoint('smtp')
   if (!values.get('email') && !password) return
-  const email = address.safeParse(values.get('email'))
-  if (!email.success) throw new MailError('INVALID_INI')
-  return { raw, email: email.data, password }
+  const email = address.parse(values.get('email'))
+  return { raw, email, password, endpoints: { imap, smtp } }
 }
 
-// Only an explicit, nonempty password triggers an import. Serialize competing CLI/MCP starts.
+// Never apply a changed endpoint to a stored credential without a new password.
 export function importIni() {
   let ini
   try {
     ini = readIni()
-  } catch {
+  } catch (error) {
+    if (error instanceof MailError) throw error
     throw new MailError('INVALID_INI')
   }
-  if (!ini?.password) return ini?.email
+  if (!ini) return
   const s = new Store()
   const tmp = file + '.' + randomUUID()
   try {
+    if (!ini.password) {
+      const existing = s.accounts().find((a) => a.address === ini.email)
+      if (!existing) throw new MailError('CREDENTIAL_UNAVAILABLE')
+      if (
+        (['imap', 'smtp'] as const).some(
+          (name) => JSON.stringify(existing[name]) !== JSON.stringify(ini.endpoints[name]),
+        )
+      )
+        throw new MailError('INI_SERVER_MISMATCH')
+      return ini.email
+    }
     return s.write(() => {
       const current = readIni()
       if (!current?.password) return current?.email
-      const { email, password, raw } = current
+      const { email, password, raw, endpoints: servers } = current
       const accounts = s.accounts()
       const existing = accounts.find((a) => a.address === email)
-      const defaults = configuration.parse([{ address: email, default: true }])[0]
-      if (
-        existing &&
-        (existing.imap.host !== defaults.imap.host ||
-          existing.imap.port !== defaults.imap.port ||
-          existing.smtp.host !== defaults.smtp.host ||
-          existing.smtp.port !== defaults.smtp.port)
-      )
-        throw new MailError('INI_SERVER_MISMATCH')
-      if (!existing?.default)
+      const next = { ...existing, address: email, default: true, imap: servers.imap, smtp: servers.smtp }
+      let clean = '[mail]\r\nemail = ' + email + '\r\npassword =\r\n'
+      for (const name of ['imap', 'smtp'] as const) {
+        const endpoint = servers[name]
+        clean += `\r\n[${name}]\r\nhost = ${endpoint.host}\r\nport = ${endpoint.port}\r\nsecurity = ${endpoint.security ?? 'ssl'}\r\n`
+      }
+      if (!existing?.default || JSON.stringify(next) !== JSON.stringify(existing))
         s.configure([
           ...accounts.filter((a) => a.address !== email).map((a) => ({ ...a, default: false })),
-          { ...(existing ?? defaults), default: true },
+          next,
         ])
-      writeFileSync(tmp, '[mail]\r\nemail = ' + email + '\r\npassword =\r\n', {
-        flag: 'wx',
-        flush: true,
-      })
+      writeFileSync(tmp, clean, { flag: 'wx', flush: true })
       const secret = Buffer.from(password)
       try {
         if (readFileSync(file, 'utf8') !== raw) throw new MailError('INI_CHANGED')
@@ -93,10 +125,15 @@ export function importIni() {
 }
 
 function failure(e: unknown) {
-  const err = e as { authenticationFailed?: boolean; code?: string; cause?: { code?: string } }
+  const err = e as {
+    tlsFailed?: boolean
+    authenticationFailed?: boolean
+    code?: string
+    cause?: { code?: string }
+  }
   const code = err.code || err.cause?.code || ''
   if (err.authenticationFailed || code === 'EAUTH') return 'LOGIN_FAILED'
-  if (/CERT|TLS|SELF_SIGNED/.test(code)) return 'TLS_FAILED'
+  if (err.tlsFailed || /CERT|TLS|SSL|SELF_SIGNED/.test(code)) return 'TLS_FAILED'
   if (/TIMEOUT|TIMEDOUT/.test(code)) return 'TIMEOUT'
   return 'CONNECTION_FAILED'
 }
@@ -139,14 +176,16 @@ export async function check(email?: string) {
 
 const hints: Record<string, string> = {
   OK: '登录成功',
-  INVALID_INI: '请检查 config.ini 的 UTF-8 编码、[mail]、email 和 password。',
+  INVALID_INI: '请检查 config.ini 格式、邮箱、服务器、端口和加密方式（ssl 或 starttls）。',
   INI_IMPORT_FAILED: '配置导入失败。请检查目录写权限、文件占用及明文是否已清空。',
   INI_CHANGED: '配置在导入过程中被修改，请确认文件后重试。',
-  INI_SERVER_MISMATCH: '已有账号使用自定义服务器，请清空 INI 密码并使用 --credential 设置。',
+  INI_MISSING: '找不到 config.ini，请从安装包复制完整配置模板到程序目录。',
+  INI_SERVERS_REQUIRED: '请补全 [imap] 和 [smtp] 两段，每段必须包含 host、port、security。',
+  INI_SERVER_MISMATCH: '服务器设置已变化，请核对地址后重新填写客户端专用密码。',
   SELECT_ACCOUNT: '请在 config.ini 填写要检查的邮箱。',
   CREDENTIAL_UNAVAILABLE: '无法读取本机凭据，请在 config.ini 重新填写客户端专用密码。',
   LOGIN_FAILED: '登录失败，请核对邮箱、客户端专用密码及协议权限。',
-  TLS_FAILED: '证书验证失败，请检查系统时间和网络。',
+  TLS_FAILED: 'TLS 连接失败，请核对加密方式、端口、证书和系统时间。',
   TIMEOUT: '连接超时，请检查网络。',
   CONNECTION_FAILED: '连接失败，请检查网络、邮箱服务和协议权限。',
 }

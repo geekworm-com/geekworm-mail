@@ -64,6 +64,7 @@ function install(source, error, script = installer) {
   }
 }
 install(prev)
+writeFileSync(join(target, 'config.ini'), readFileSync('packaging/config.ini'))
 assert.equal(cli('--version').data.version, '0.5.0-p5.1')
 cli('--help')
 assert(!existsSync(dbPath))

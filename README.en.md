@@ -2,9 +2,11 @@
 
 [简体中文](README.md) · **English** · [Windows downloads](https://github.com/geekworm-com/geekworm-mail/releases)
 
-Manage Tencent Exmail from PowerShell, Codex, or WorkBuddy. The CLI and local MCP server share accounts, a searchable SQLite cache, and attachments. Mail syncs on demand over IMAP. Outgoing messages use SMTP. MCP runs over standard input and output without a background service or listening port.
+Manage IMAP and SMTP accounts from PowerShell, Codex, or WorkBuddy. The CLI and local MCP server share accounts, a searchable SQLite cache, and attachments. Mail syncs on demand over IMAP. Outgoing messages use SMTP. MCP runs over standard input and output without a background service or listening port.
 
 ## Choose a download
+
+Starting with `0.1.0`, both editions use the same three-part version without an RC suffix. Small changes and fixes increment the patch number (`0.1.1`), new features increment the minor number (`0.2.0`), and major releases increment the major number (`1.0.0`).
 
 Pick one Windows x64 ZIP under **Assets** on the [Releases page](https://github.com/geekworm-com/geekworm-mail/releases). The automatic source archives require a build.
 
@@ -18,17 +20,35 @@ Both editions include the application dependencies and provide the same six tool
 ## First launch
 
 1. Verify the ZIP against its SHA-256 checksum. Extract it to a private, writable folder outside shared or synced storage, such as `D:\Geekworm-Mail`.
-2. Open the adjacent `config.ini` in Notepad. Enter your email and an app-specific password, then save and close the editor.
+2. Open the adjacent `config.ini` in Notepad. Check both server settings, then enter your email and an app-specific password, then save and close the editor.
 3. Double-click the launcher listed above. Check both IMAP and SMTP login results. The check does not sync mail or send a test message.
 4. Reopen the file and check that the password field is blank. Remove any remaining plaintext immediately if import failed.
 
 ```ini
 [mail]
-email = name@example.com
+email =
 password =
+
+[imap]
+host = imap.exmail.qq.com
+port = 993
+security = ssl
+
+[smtp]
+host = smtp.exmail.qq.com
+port = 465
+security = ssl
 ```
 
 Before testing login, the app stores the password using Windows DPAPI and clears the INI password field. Editor backups and sync history may retain plaintext. To avoid writing a password to disk, use the hidden console prompt with `--credential name@example.com set` after configuring the account with `--configure accounts.json`. Never give the password to an AI client.
+
+## Mail servers
+
+The included [config.ini](packaging/config.ini) specifies the host, port, and security mode independently for IMAP and SMTP. The template uses Tencent Exmail. Both new installations and upgrades require a complete config.ini with [mail], [imap], and [smtp]. Each server section requires host, port, and security. Replace mail-only files with the full template, enter the email address, and check both endpoints. A saved credential remains usable for the same Windows profile and unchanged connection settings.
+
+Choose `ssl` for implicit TLS or `starttls` for a mandatory TLS upgrade before authentication. Re-enter the app password after changing hosts, ports, or security modes. Both protocols use the full email address and the same credential. OAuth 2.0 is outside this release.
+
+For [Gmail](https://developers.google.com/workspace/gmail/imap/imap-smtp), use imap.gmail.com on 993 with `ssl` and smtp.gmail.com on 587 with `starttls` or 465 with `ssl`. Your account must permit [app passwords](https://support.google.com/mail/answer/185833?hl=en). See the [provider settings table and Gmail example](packaging/INSTALL.md#常用邮箱服务器速查).
 
 ## Connect an AI client
 
@@ -67,7 +87,7 @@ Review the sender, recipients, copies, body, signature, and attachments before a
 
 ## Storage and upgrades
 
-Both editions use `%LOCALAPPDATA%\Geekworm\Mail` for the current Windows user. Treat cached messages, attachments, and submission records as sensitive. Keep local data and personal configuration files out of Git. Before upgrading, finish pending sends, disconnect MCP, back up the old program, and preserve your configuration. Update the MCP command and arguments when switching editions.
+Both editions use `%LOCALAPPDATA%\Geekworm\Mail` for the current Windows user. Treat cached messages, attachments, and submission records as sensitive. Keep local data and personal configuration files out of Git. Before upgrading, finish pending sends, disconnect MCP, back up the old program, and verify that your configuration contains all three sections. Update the MCP command and arguments when switching editions.
 
 ## Build from source
 

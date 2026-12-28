@@ -168,7 +168,8 @@ export function smtpTransport(a: Account) {
   const transport = createTransport({
     host: smtp.host,
     port: smtp.port,
-    secure: true,
+    secure: smtp.security !== 'starttls',
+    requireTLS: smtp.security === 'starttls',
     tls: { rejectUnauthorized: true, minVersion: 'TLSv1.2' },
     connectionTimeout: 15000,
     socketTimeout: 30000,
@@ -218,7 +219,10 @@ function refusalDetails(info: unknown) {
   const errors = (info as { rejectedErrors?: (SmtpFailure & { recipient: string })[] }).rejectedErrors
   if (!errors?.length) return {}
   return {
-    rejectedDetails: errors.map((e) => ({ recipient: e.recipient, ...smtpReply(e.response, e.responseCode) })),
+    rejectedDetails: errors.map((e) => ({
+      recipient: e.recipient,
+      ...smtpReply(e.response, e.responseCode),
+    })),
   }
 }
 
@@ -312,6 +316,8 @@ export async function send(s: Store, o: z.output<typeof sendSchema>, keys: strin
     const e = error as SmtpFailure
     if (
       e.code !== 'EAUTH' &&
+      e.code !== 'ETLS' &&
+      e.command !== 'STARTTLS' &&
       ((e.responseCode && e.responseCode >= 400 && e.command !== 'CONN') || e.code === 'EENVELOPE')
     )
       result = {
@@ -323,7 +329,7 @@ export async function send(s: Store, o: z.output<typeof sendSchema>, keys: strin
         ...smtpReply(e.response, e.responseCode),
         ...refusalDetails(e),
       }
-    else if (e.code === 'EAUTH')
+    else if (e.code === 'EAUTH' || e.code === 'ETLS' || e.command === 'STARTTLS')
       result = {
         messageId: m.messageId,
         delivery: 'not_submitted',

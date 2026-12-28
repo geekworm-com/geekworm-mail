@@ -47,8 +47,12 @@ function configure(...rows) {
 }
 const a = 'a@example.invalid',
   b = 'b@example.invalid'
-const ca = { address: a, name: '甲' },
-  cb = { address: b, name: '乙' }
+const servers = {
+  imap: { host: 'imap.example.invalid', port: 993 },
+  smtp: { host: 'smtp.example.invalid', port: 465 },
+}
+const ca = { ...servers, address: a, name: '甲' },
+  cb = { ...servers, address: b, name: '乙' }
 const m = {
   folder: 'INBOX',
   uidValidity: 10,
@@ -181,7 +185,7 @@ const secret = randomBytes(32)
 saveSecret(owner, secret)
 assert(!readFileSync(secretPath(id)).includes(secret))
 assert.deepEqual(readSecret(owner), secret)
-configure({ ...ca, imap: { host: 'changed.example.invalid' } }, cb)
+configure({ ...ca, imap: { host: 'changed.example.invalid', port: 993 } }, cb)
 const changed = new Store()
 assert.throws(() => readSecret(changed.account(a)), /CREDENTIAL_TARGET_CHANGED/)
 changed.close()
@@ -242,11 +246,18 @@ const runPortable = (...args) => {
   assert(!(r.stdout + r.stderr).includes(token))
   return JSON.parse(r.stdout)
 }
-writeFileSync(ini, '[mail]\nemail =\npassword =')
+assert.equal(runPortable('--check').code, 'INI_MISSING')
+const template = readFileSync('packaging/config.ini', 'utf8')
+writeFileSync(ini, template)
 assert.equal(runPortable('--check').code, 'NO_ACCOUNTS')
 writeFileSync(ini, sample + '\npassword = x')
 assert.equal(runPortable('--accounts').code, 'INVALID_INI')
-writeFileSync(ini, '\uFEFF' + sample)
+writeFileSync(ini, sample)
+assert.equal(runPortable('--accounts').code, 'INI_SERVERS_REQUIRED')
+const filled = template
+  .replace('email =', 'email = test@example.invalid')
+  .replace('password =', 'password = ' + token)
+writeFileSync(ini, '\uFEFF' + filled)
 assert.equal(runPortable('--help').status, 'ok')
 assert(readFileSync(ini, 'utf8').includes(token))
 const starts = await Promise.all(
@@ -268,7 +279,23 @@ const verifyStored = (expected) => {
   }
 }
 verifyStored(token)
-writeFileSync(ini, sample + '-new')
+const importedAccount = runPortable('--accounts').data[0]
+for (const protocol of ['imap', 'smtp']) {
+  const section = template
+    .split('[' + protocol + ']')[1]
+    .trim()
+    .split(/\r?\n\r?\n/)[0]
+  const fields = Object.fromEntries(section.split(/\r?\n/).map((line) => line.split(' = ')))
+  assert.equal(importedAccount[protocol].host, fields.host)
+  assert.equal(importedAccount[protocol].port, Number(fields.port))
+  assert.equal(importedAccount[protocol].security ?? 'ssl', fields.security)
+}
+writeFileSync(ini, '[mail]\nemail = test@example.invalid\npassword =')
+assert.equal(runPortable('--accounts').code, 'INI_SERVERS_REQUIRED')
+writeFileSync(ini, filled.replace(token, '').replace(/security = ssl/, ''))
+assert.equal(runPortable('--accounts').code, 'INI_SERVERS_REQUIRED')
+verifyStored(token)
+writeFileSync(ini, filled.replace(token, token + '-new'))
 const portableClient = new Client({ name: 'setup-test', version: '1' })
 try {
   await portableClient.connect(new StdioClientTransport({ command: app, args: ['mcp'], env, cwd: root }))

@@ -11,7 +11,8 @@ export function connection(owner: Account) {
     const client = new ImapFlow({
       host: imap.host,
       port: imap.port,
-      secure: true,
+      secure: imap.security !== 'starttls',
+      doSTARTTLS: imap.security === 'starttls',
       tls: { rejectUnauthorized: true, minVersion: 'TLSv1.2' },
       auth: { user: owner.address, pass: secret.toString('utf8') },
       logger: false,

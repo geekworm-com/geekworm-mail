@@ -41,13 +41,14 @@ function issue(e: unknown) {
   const err = e as {
     code?: string
     authenticationFailed?: boolean
+    tlsFailed?: boolean
     responseStatus?: string
     errcode?: number
   }
   if (err?.authenticationFailed) return 'AUTH_FAILED'
   if (err?.errcode === 5) return 'CACHE_BUSY'
   if (err?.errcode) return 'STORAGE_ERROR'
-  if (err?.code && /CERT|TLS|SSL|SELF_SIGNED/.test(err.code)) return 'TLS_FAILED'
+  if (err?.tlsFailed || (err?.code && /CERT|TLS|SSL|SELF_SIGNED/.test(err.code))) return 'TLS_FAILED'
   return err?.responseStatus ? 'IMAP_REJECTED' : 'IMAP_UNAVAILABLE'
 }
 

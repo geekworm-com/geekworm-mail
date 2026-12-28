@@ -134,7 +134,11 @@ server.on('connection', () => traffic++)
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const email = 'user@example.invalid'
-const account = { address: email, imap: { host: '127.0.0.1', port: server.address().port } }
+const account = {
+  address: email,
+  smtp: { host: '127.0.0.1', port: 1 },
+  imap: { host: '127.0.0.1', port: server.address().port },
+}
 const file = join(root, 'accounts.json')
 writeFileSync(file, JSON.stringify([account]))
 async function cli(...args) {
@@ -166,6 +170,8 @@ try {
   await cli('sync', 'status')
   await cli('search', 'CRC')
   assert.equal(traffic, 0)
+  const { testStartTLS } = await import('./starttls.mjs')
+  await testStartTLS({ root, env, exe, prefix, ca, directPort: server.address().port })
   const first = await cli('sync', 'incremental')
   assert.equal(first.status, 'ok', JSON.stringify(first))
   assert.equal(first.data.added, 1)

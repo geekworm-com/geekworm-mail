@@ -1,6 +1,6 @@
 # Geekworm Mail 使用手册
 
-首次使用请先按[安装指南](INSTALL.md)配置邮箱。日常使用只需打开已接入的 AI 客户端。启动客户端不会主动同步邮件。
+首次使用请按[安装指南](INSTALL.md)配置邮箱，也可以直接查阅[常用服务器地址及 Gmail 示例](INSTALL.md#常用邮箱服务器速查)。日常使用只需打开已接入的 AI 客户端。启动客户端不会主动同步邮件。
 
 ## 常用说法
 
@@ -96,7 +96,7 @@ CLI 用 `send --json draft.json` 只预览。MCP 用 mail_send，默认 mode 为
 
 ## 多账号和高级配置
 
-常规设置见[安装指南](INSTALL.md)。高级用户可以保留空白 INI，在解压目录创建只含账号设置的 accounts.json。保存下方示例并替换为真实邮箱后，在同一个 PowerShell 窗口运行以下命令。隐藏提示出现后输入专用密码，按 Enter 保存。不要将密码写进 JSON。
+常规设置见[安装指南](INSTALL.md)。高级用户仍需保留完整 INI 模板，仅将 email 与 password 的值留空，在解压目录创建只含账号设置的 accounts.json。保存下方示例并替换邮箱、服务器和端口后，在同一个 PowerShell 窗口运行以下命令。隐藏提示出现后输入专用密码，按 Enter 保存。不要将密码写进 JSON。
 
 ```powershell
 & $mail --configure .\accounts.json
@@ -108,14 +108,19 @@ CLI 用 `send --json draft.json` 只预览。MCP 用 mail_send，默认 mode 为
 
 ```json
 [
-  {"address":"a@example.invalid","name":"甲","default":true},
-  {"address":"b@example.invalid","name":"乙","historyDays":365,"cc":[]}
+  {
+    "address":"a@example.invalid",
+    "name":"Demo",
+    "default":true,
+    "imap":{"host":"imap.example.invalid","port":993,"security":"ssl"},
+    "smtp":{"host":"smtp.example.invalid","port":587,"security":"starttls"}
+  }
 ]
 ```
 
-- `geekworm-mail.exe --configure accounts.json` 校验并替换整份启用列表，至少保留一项。可选 imap、smtp 各含 host、port，默认腾讯企业邮箱 993、465。include、exclude 为文件夹名数组。配置禁止包含密码。include 指定允许同步的文件夹，exclude 优先排除。cc 为默认抄送，aliases 为本人别名。
+- `geekworm-mail.exe --configure accounts.json` 校验并替换整份启用列表，至少保留一项。每个账号都要填写 imap、smtp，各含 host、port 和可选的 security（ssl 或 starttls）。include、exclude 为文件夹名数组。配置禁止包含密码。include 指定允许同步的文件夹，exclude 优先排除。cc 为默认抄送，aliases 为本人别名。
 - `--accounts` 查看已启用配置。未列入新配置的账号停用，保留历史缓存和加密凭据，按原地址恢复后原引用可用。如需清除密码，请在停用前执行清除。
-- `--credential a@example.invalid set` 仅在本机交互终端隐藏录入客户端专用密码，Esc 取消。`--credential a@example.invalid clear` 清除。修改收发服务器或端口后须重新设置凭据。
+- `--credential a@example.invalid set` 仅在本机交互终端隐藏录入客户端专用密码，Esc 取消。`--credential a@example.invalid clear` 清除。修改服务器、端口或加密方式后须重新设置凭据。通过 JSON 管理账号时，请将 INI 的 email 和 password 都留空。
 - `search CRC --account a@example.invalid` 按账号查询缓存，默认每页返回 50 条。`get <ref>` 读取一条副本，引用本身指定账号。多个账号无默认时须明确查询账号。命令参数中不可包含密码。
 - AI 客户端按[安装指南](INSTALL.md)选择对应启动方式。对应 mail_search 输入 query 和可选 account，mail_get 输入 ref 和可选 account。业务成功为 status=ok 和 data，错误为 status=error 和 code。CLI 业务错误退出码 1。部分结果标为 partial，退出码 1，检查明细后再决定后续操作。
 
