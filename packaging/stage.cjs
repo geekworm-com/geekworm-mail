@@ -19,6 +19,7 @@ const sha = (p) => require('node:crypto').createHash('sha256').update(fs.readFil
 assert.equal(sha(join('build', exe)), read(join('build', exe + '.sha256')).split(' ')[0])
 const out = fs.mkdtempSync(resolve('build/stage-'))
 for (const file of [exe, 'install.exe']) fs.copyFileSync(join('build', file), join(out, file))
+fs.copyFileSync(join(__dirname, 'INSTALL.md'), join(out, 'INSTALL.md'))
 if (lite) fs.copyFileSync(join(__dirname, 'lite/geekworm-mail.cmd'), join(out, 'geekworm-mail.cmd'))
 const template = read(join(__dirname, 'config.ini'))
 const settings = template.replaceAll('\r', '').trim().split('\n')

@@ -26,7 +26,7 @@ MCP 会话可以保持连接，邮箱连接只在实际需要时建立。退出�
 ### 2.1 初始化与升级
 
 1. 建议使用当前用户的 `%LOCALAPPDATA%\Geekworm\Mail`。配置、数据库、附件、临时文件和脱敏日志分开保存，限制其他 Windows 用户访问。更换工作目录不改变数据位置。
-2. 安装器默认建议 `%LOCALAPPDATA%\Programs\Geekworm\Mail`，确认后复制程序到所选目录，保留旧配置，最后更新用户 PATH。文件更新或 PATH 写入失败时尝试回滚。以安装目录 config.ini 临时导入邮箱和专用密码。使用当前 Windows 用户 DPAPI 保存凭据，重写 INI 清空密码。保留 --configure 和 --credential。交互式无参数启动与 --check 分别测试 IMAP 和 SMTP 登录，不同步、不发信。
+2. 两版 ZIP 内的 INSTALL.md 与仓库共用同一源文件。图形与静默安装复用部署流程，静默安装仅按 --register 指定的客户端调用目标程序注册。Lite 使用检查通过的 node.exe 和目标 CJS 的绝对路径。注册失败保留安装，返回 3。安装器默认建议 `%LOCALAPPDATA%\Programs\Geekworm\Mail`，确认后复制程序到所选目录，保留旧配置，最后更新用户 PATH。文件更新或 PATH 写入失败时尝试回滚。以安装目录 config.ini 临时导入邮箱和专用密码。使用当前 Windows 用户 DPAPI 保存凭据，重写 INI 清空密码。保留 --configure 和 --credential。交互式无参数启动与 --check 分别测试 IMAP 和 SMTP 登录，不同步、不发信。
 3. 服务器和端口由配置文件指定，统一要求三段完整 INI。缺失文件或服务器参数时终止操作，禁止根据旧账号补全。随包的腾讯企业邮箱模板使用 imap.exmail.qq.com 的 993 端口与 smtp.exmail.qq.com 的 465 端口。每个协议独立配置直接 TLS 或强制 STARTTLS，最低 TLS 1.2。校验证书，不允许回退到明文登录。暂不支持 OAuth 2.0。账号连接参数可调整，认证失败不给出包含密码的原始诊断信息。
 4. CLI 快捷方式和 MCP 配置均指向同一个固定的本机程序路径。升级沿用文件名与路径，保留原有账号、凭据和数据。具体操作见第 2.2 节。
 

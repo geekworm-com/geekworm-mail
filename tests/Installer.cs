@@ -15,9 +15,15 @@ class InstallerTests
     }
 
     [STAThread]
-    static void Main(string[] args)
+    static int Main(string[] args)
     {
         string root = Path.GetFullPath(args[0]);
+        if (args.Length > 1) {
+            Assert(args[1] == "--silent" && args[2] == "--dir" && args[3] == root + " target");
+            return Install.Run(args.Skip(1).ToArray(), root, (key, path, kind) => {
+                Assert(path.Split(';').Contains(args[3]));
+            });
+        }
         foreach (bool lite in new[] { false, true }) {
             string source = Path.Combine(root, lite ? "Lite" : "Standalone");
             string dest = Install.Destination(source + " 安装 测试");
@@ -38,7 +44,7 @@ class InstallerTests
                 Click(form, "取消");
                 Assert(form.DialogResult == DialogResult.Cancel && !Directory.Exists(dest));
             }
-            foreach (string name in new[] { program, "install.exe", "config.ini" })
+            foreach (string name in new[] { program, "install.exe", "config.ini", "INSTALL.md" })
                 File.WriteAllText(Path.Combine(source, name), "first");
             if (lite) File.WriteAllText(Path.Combine(source, "geekworm-mail.cmd"), "launcher");
             File.WriteAllText(Path.Combine(source, "extra.txt"), "skip");
@@ -66,5 +72,6 @@ class InstallerTests
             } catch (InvalidOperationException) { }
             Console.WriteLine("PASS installer dialog, copy, upgrade, rollback, same path, edition conflict " + program);
         }
+        return 0;
     }
 }

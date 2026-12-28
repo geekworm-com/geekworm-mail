@@ -47,6 +47,8 @@ V1.0 的首要目标有三项。
 
 两版均随包提供独立的 `install.exe`，双击后显示当前解压目录，默认建议 `%LOCALAPPDATA%\Programs\Geekworm\Mail`，可选当前目录、浏览或填写其他目录。取消不写入。确认后复制所选版本所需文件，保留目标已有 config.ini，禁止混装。仅将安装目标追加到当前用户 PATH，保留已有条目、变量和类型，不重复追加。支持直接解压便携运行。两版安装、隐藏输入、凭据与预览保护、CLI 及 MCP 均不得依赖 PowerShell。使用当前 Windows 用户 DPAPI，兼容已有加密凭据。
 
+两版共用 packaging/INSTALL.md，随包分发并复制到安装目录。安装器支持 `--silent [--dir 绝对路径] [--register codex|workbuddy]`，复用图形安装默认路径和保护规则。仅按指定客户端注册，不自动安装 Skill 或连接邮箱。退出码 0 成功、1 安装或检查失败、2 参数错误、3 已安装但注册未完成。
+
 CLI 的 `--mcp-config` 直接输出 `mcpServers` JSON，使用当前 EXE 或 Node.js 与 CJS 的绝对路径，不读取邮箱配置、不联网、不修改客户端。多个客户端可分别配置，共用同一安装目录。
 
 0.5.0 起，轻量版要求 Windows x64 Node.js 24 或更高版本。安装器写入 PATH 前检查 Node.js 是否存在、版本和架构，失败时给出提示并停止。启动时复检运行环境。独立版不依赖外部 Node.js。
@@ -234,7 +236,7 @@ CLI 的 `--mcp-config` 直接输出 `mcpServers` JSON，使用当前 EXE 或 Nod
 
 | 编号 | 测试场景 | 通过条件 |
 | --- | --- | --- |
-| A01 | 安装与独立 EXE | 在未另装 Node.js、SQLite 和 WeCom CLI 的 Windows 环境运行同一 EXE。轻量版验证 Node.js 缺失、版本过低、架构不符时安装被阻止，合规环境分别测试 CLI 和 MCP。验证中文帮助、版本文本与 --json 输出。确认两版空模板随包分发，双击及 --check 登录测试不收发邮件，CLI 可显示帮助、执行查询并退出，Codex 和 WorkBuddy 可分别发现九个 MCP 工具。验证 FTS5 检索与升级后数据保留。验证取消、选择目录、原地安装、保留旧配置、混装拒绝和写入失败回滚。独立版 ZIP 仅含 install.exe、geekworm-mail.exe 和 config.ini，Lite 以 CJS 和 CMD 代替主 EXE。通过 --licenses 查看内置许可声明。安装前后检查用户 PATH 保留原值、重复安装不重复追加，从其他目录运行 --mcp-config 得到正确绝对路径且不触发邮件操作。 |
+| A01 | 安装与独立 EXE | 在未另装 Node.js、SQLite 和 WeCom CLI 的 Windows 环境运行同一 EXE。轻量版验证 Node.js 缺失、版本过低、架构不符时安装被阻止，合规环境分别测试 CLI 和 MCP。验证中文帮助、版本文本与 --json 输出。确认两版空模板随包分发，双击及 --check 登录测试不收发邮件，CLI 可显示帮助、执行查询并退出，Codex 和 WorkBuddy 可分别发现九个 MCP 工具。验证 FTS5 检索与升级后数据保留。验证静默安装、可选注册、重复执行、冲突保留及退出码，核对安装指南与仓库一致。验证取消、选择目录、原地安装、保留旧配置、混装拒绝和写入失败回滚。独立版 ZIP 仅含 INSTALL.md、install.exe、geekworm-mail.exe 和 config.ini，Lite 以 CJS 和 CMD 代替主 EXE。通过 --licenses 查看内置许可声明。安装前后检查用户 PATH 保留原值、重复安装不重复追加，从其他目录运行 --mcp-config 得到正确绝对路径且不触发邮件操作。 |
 | A02 | 多账号及默认账号 | 默认查询范围正确，显式切换有效，回复不会静默使用另一个账号 |
 | A03 | 首次同步 | 默认一年，排除指定文件夹，正文可检索，未批量下载附件或原始 EML |
 | A04 | 增量及历史补同步 | 重复执行无重复副本，新信可见，补查旧区间后覆盖状态更新 |

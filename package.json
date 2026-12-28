@@ -1,6 +1,6 @@
 {
   "name": "geekworm-mail",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "scripts": {
     "build": "tsc --noEmit && node packaging/build.cjs",
     "test": "npm run build && node tests/registration.mjs && node tests/run.mjs && node tests/sync.mjs && node tests/sync.mjs --lite"

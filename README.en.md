@@ -21,38 +21,23 @@ Choose one ZIP under Assets on the [Releases page](https://github.com/geekworm-c
 
 Both editions offer the same features and require Windows x64 and .NET Framework 4.x. Neither requires PowerShell or npm.
 
-1. Extract the entire ZIP into a separate folder. For upgrades, close connected clients first and avoid extracting over your existing configuration.
-2. Double-click `install.exe`. Keep the suggested location (`%LOCALAPPDATA%\Programs\Geekworm\Mail`), select “使用当前目录” to use the extracted folder, or browse for or type another local path.
-3. Select “确认安装” to copy the program and add the destination to your user PATH. Setup preserves any existing `config.ini` there. Lite checks Node.js first. Canceling leaves files and PATH unchanged.
+### 2. Choose how to install
 
-For portable use, skip installation and run commands in the extracted folder. The ZIP contains the program, installer, configuration template and, for Lite, the CMD launcher. Run `geekworm-mail --licenses` for third-party notices.
+Extract the ZIP to a separate folder. Starting with 0.7.0, both editions include [INSTALL.md](packaging/INSTALL.md). Installation and registration do not require mailbox credentials.
 
-### 2. Connect your mailbox
+**Ask an AI client to install.** Provide the local path to the extracted guide and specify your client.
 
-Your provider must allow IMAP and SMTP authentication with a password or app password. The bundled [config.ini](packaging/config.ini) uses Tencent Enterprise Mail as an example. See [server settings and the Gmail example](packaging/INSTALL.md#常用邮箱服务器速查) for other providers. Both direct TLS and STARTTLS are supported. OAuth 2.0 is currently unsupported.
+> Read D:\Downloads\Geekworm-Mail\INSTALL.md, install Geekworm Mail and register it with Codex. Preserve existing settings. Do not read passwords, fetch mail or send messages.
 
-1. Open `config.ini` in the **installation destination** using Notepad. Check the server, port, and security mode under `[imap]` and `[smtp]`.
-2. Enter your email address and app password under `[mail]`. Save and close the file.
-3. Double-click the launcher in the table above. Check that both IMAP and SMTP logins succeed. This check does not fetch or send mail.
+Alternatively, run `start "" /wait ".\install.exe" --silent --register codex` in Command Prompt from the extracted folder. Substitute `workbuddy` to register WorkBuddy. See [AI installation steps and exit codes](packaging/INSTALL.md#让-ai-安装) (Chinese).
 
-Geekworm Mail protects the password with Windows DPAPI before checking the login. Reopen the file and verify that `password =` is empty. You can also use [hidden input](packaging/USAGE.md#多账号和高级配置). Never share your password with an AI assistant.
+**Install manually.** Double-click `install.exe`, confirm the destination and follow the [client registration guide](packaging/INSTALL.md#接入-codex-或-workbuddy). Other local stdio clients can use the settings printed by `geekworm-mail --mcp-config`.
 
-### 3. Connect an AI client
+### 3. Connect your mailbox
 
-**Codex and WorkBuddy** support command-line registration. Both have been tested for discovery of all nine tools. Open a new Command Prompt, run the command for each client you use, and restart the client.
+Edit [config.ini](packaging/config.ini) yourself in the destination folder, then double-click the launcher to check your login. IMAP and SMTP password authentication, direct TLS and STARTTLS are supported. OAuth 2.0 is currently unsupported. See [mailbox setup](packaging/INSTALL.md#邮箱配置) and [provider settings including Gmail](packaging/INSTALL.md#常用邮箱服务器速查).
 
-| Client | Registration command |
-| --- | --- |
-| Codex | `geekworm-mail --register codex` |
-| WorkBuddy | `geekworm-mail --register workbuddy` |
-
-**Other clients with local MCP support over stdio** can be configured manually. Run the following command to get the exact paths and arguments for your installation.
-
-```cmd
-geekworm-mail --mcp-config
-```
-
-For clients that use `mcpServers` JSON, merge the `geekworm_mail` entry into your existing configuration. In a settings form, select local stdio and copy the printed `command` and each item in `args` in order. Configure each client once and verify that it can discover the tools.
+Restart your registered client and verify that it discovers all nine tools.
 
 Try these requests after connecting.
 

@@ -12,7 +12,8 @@ foreach ($variant in 'standalone','lite') {
   [IO.Compression.ZipFile]::CreateFromDirectory($stage,$temp)
   [IO.Compression.ZipFile]::ExtractToDirectory($temp,$test)
   $files = Get-ChildItem -LiteralPath $stage -File
-  if ($files.Count -ne $(if ($variant -eq 'lite') {4} else {3}) -or (Get-ChildItem -LiteralPath $test -Recurse -Force).Count -ne $files.Count) { throw 'Unexpected package contents' }
+  if ($files.Count -ne $(if ($variant -eq 'lite') {5} else {4}) -or (Get-ChildItem -LiteralPath $test -Recurse -Force).Count -ne $files.Count) { throw 'Unexpected package contents' }
+  if ((Get-FileHash (Join-Path $test 'INSTALL.md')).Hash -ne (Get-FileHash packaging/INSTALL.md).Hash) { throw 'Wrong installation guide' }
   foreach ($file in $files) {
     $actual = Get-FileHash -LiteralPath (Join-Path $test $file.Name)
     if ($actual.Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) { throw "Mismatch: $($file.Name)" }

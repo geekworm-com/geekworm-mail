@@ -21,38 +21,23 @@ Geekworm Mail 是一款运行在 Windows 上的本地邮件工具。你可以在
 
 两版功能相同，均需 Windows x64 和 .NET Framework 4.x，无需 PowerShell 或 npm。
 
-1. 把 ZIP 完整解压到单独的目录。升级时请先退出相关客户端，避免直接解压覆盖旧配置。
-2. 双击 `install.exe`。建议安装到 `%LOCALAPPDATA%\Programs\Geekworm\Mail`，也可选择“使用当前目录”、浏览或输入其他本机路径。
-3. 点击“确认安装”。安装器复制所需文件，保留目标目录已有的 `config.ini`，将目标目录加入用户 PATH。Lite 会先检查 Node.js。取消不会写入文件或修改 PATH。
+### 2. 选择安装方式
 
-便携使用可跳过安装，直接在解压目录中运行。ZIP 只含程序、安装器和配置模板，Lite 另含 CMD 启动器。使用 `geekworm-mail --licenses` 查看第三方许可声明。
+将 ZIP 解压到单独目录。0.7.0 起，两个版本都包含 [INSTALL.md](packaging/INSTALL.md)。安装和注册无需提供邮箱密码。
 
-### 2. 连接邮箱
+**让 AI 安装**　把解压后 `INSTALL.md` 的本机路径发给 Codex 或 WorkBuddy，例如：
 
-邮箱需支持 IMAP 和 SMTP，并允许密码或客户端专用密码登录。随包的 [config.ini](packaging/config.ini) 使用腾讯企业邮箱作为示例。其他邮箱请参考[常用服务器地址及 Gmail 配置](packaging/INSTALL.md#常用邮箱服务器速查)。支持直接 TLS 和 STARTTLS，暂不支持 OAuth 2.0。
+> 请按 D:\Downloads\Geekworm-Mail\INSTALL.md 安装并注册到 Codex。保留已有邮箱配置，不读取密码，不收发邮件。
 
-1. 用记事本打开**安装目标目录**里的 `config.ini`，核对 `[imap]` 和 `[smtp]` 中的服务器、端口和加密方式。
-2. 在 `[mail]` 中填写邮箱和客户端专用密码，保存并关闭文件。
-3. 双击上表中的启动文件，确认 IMAP 和 SMTP 登录成功。此步骤不会同步或发送邮件。
+也可以在解压目录的 CMD 中运行 `start "" /wait ".\install.exe" --silent --register codex`。将 `codex` 换成 `workbuddy` 即可注册另一个客户端。详见 [AI 安装步骤和退出码](packaging/INSTALL.md#让-ai-安装)。
 
-程序在验证登录前用 Windows DPAPI 加密保存密码。请重新打开配置文件，确认 `password =` 后已清空。也可使用[隐藏输入](packaging/USAGE.md#多账号和高级配置)。请勿将密码交给 AI。
+**手动安装**　双击 `install.exe`，选择目录并确认，再按[客户端接入指南](packaging/INSTALL.md#接入-codex-或-workbuddy)注册。其他支持本地 stdio 的客户端可用 `geekworm-mail --mcp-config` 获取启动配置。
 
-### 3. 接入 AI 客户端
+### 3. 配置邮箱并开始使用
 
-**Codex 和 WorkBuddy** 已验证可以发现全部 9 个工具，并支持命令行注册。新开命令提示符（CMD），按需执行对应命令，然后重启客户端。
+请自己在安装目录填写 [config.ini](packaging/config.ini)，双击启动文件检查登录。支持 IMAP 和 SMTP 密码认证、直接 TLS 和 STARTTLS，暂不支持 OAuth 2.0。参见[邮箱配置](packaging/INSTALL.md#邮箱配置)和[常用服务器地址及 Gmail 示例](packaging/INSTALL.md#常用邮箱服务器速查)。
 
-| 客户端 | 注册命令 |
-| --- | --- |
-| Codex | `geekworm-mail --register codex` |
-| WorkBuddy | `geekworm-mail --register workbuddy` |
-
-**其他支持本地 MCP（stdio）的客户端**可以手动配置。运行以下命令获取本机的启动路径和参数。
-
-```cmd
-geekworm-mail --mcp-config
-```
-
-如果客户端使用 `mcpServers` JSON，将输出中的 `geekworm_mail` 条目合并到现有配置。若使用表单，选择本地 stdio，按输出填写 `command` 和 `args`，参数逐项填写并保持顺序。每个客户端只需配置一次，具体兼容性以实测为准。
+重启已注册的客户端，检查是否能看到 9 个邮件工具。
 
 连接后，可以试试这几种问法。
 

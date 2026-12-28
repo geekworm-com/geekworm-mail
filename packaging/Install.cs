@@ -29,7 +29,7 @@ internal static class Install
         return updated;
     }
 
-    static string CheckNode()
+    static string CheckNode(out string node)
     {
         const string hint = "请安装 Windows x64 Node.js 24 或更高版本并加入 PATH，或使用独立版。";
         foreach (string entry in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
@@ -56,15 +56,21 @@ internal static class Install
             string version = "Node.js " + (info.FileVersion ?? "版本未知") + (x64 ? " x64" : " 非 x64");
             if (!x64 || info.FileMajorPart < 24 || !(info.ProductName ?? "").StartsWith("Node.js"))
                 throw new InvalidOperationException(path + "\n" + version + " 不兼容。\n" + hint);
+            node = path;
             return version + "\n";
         }
         throw new InvalidOperationException("PATH 中找不到 node.exe。\n" + hint);
     }
 
+    static string SuggestedFolder()
+    {
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            @"Programs\Geekworm\Mail");
+    }
+
     internal static Form InstallerWindow(string source, bool lite)
     {
-        string suggested = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            @"Programs\Geekworm\Mail");
+        string suggested = SuggestedFolder();
         var form = new Form {
             Text = "安装 Geekworm Mail · " + (lite ? "Lite 轻量版" : "独立版"),
             StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog,
@@ -109,10 +115,19 @@ internal static class Install
         return folder;
     }
 
+    static bool Identical(string a, string b)
+    {
+        if (new FileInfo(a).Length != new FileInfo(b).Length) return false;
+        using (var sha = SHA256.Create())
+        using (var first = File.OpenRead(a))
+        using (var second = File.OpenRead(b))
+            return sha.ComputeHash(first).SequenceEqual(sha.ComputeHash(second));
+    }
+
     internal static void Deploy(string source, string folder, bool lite, Action updatePath)
     {
         string program = lite ? "geekworm-mail.cjs" : "geekworm-mail.exe";
-        var names = new List<string> { program, "install.exe", "config.ini" };
+        var names = new List<string> { program, "install.exe", "config.ini", "INSTALL.md" };
         if (lite) names.Add("geekworm-mail.cmd");
         if (names.Any(n => !File.Exists(Path.Combine(source, n))))
             throw new InvalidOperationException("安装包不完整。请将整个 ZIP 解压到独立目录后重试。");
@@ -141,9 +156,10 @@ internal static class Install
                 string dest = Path.Combine(folder, name);
                 if (File.Exists(dest) && (File.GetAttributes(dest) & FileAttributes.ReparsePoint) != 0)
                     throw new InvalidOperationException("目标文件是链接，请改用独立目录。\n" + dest);
-                if (name == "config.ini" && File.Exists(dest)) continue;
+                string input = Path.Combine(source, name);
+                if (File.Exists(dest) && (name == "config.ini" || Identical(input, dest))) continue;
                 string staged = Path.Combine(temp, name);
-                File.Copy(Path.Combine(source, name), staged);
+                File.Copy(input, staged);
                 if (File.Exists(dest))
                     File.Replace(staged, dest, staged + ".old");
                 else File.Move(staged, dest);
@@ -186,19 +202,66 @@ internal static class Install
         return 0;
     }
 
+    static void Register(string folder, string node, string client)
+    {
+        string app = Path.Combine(folder, node == null ? "geekworm-mail.exe" : "geekworm-mail.cjs");
+        string prefix = node == null ? "" : "\"" + app + "\" ";
+        var start = new ProcessStartInfo(node ?? app, prefix + "--register " + client + " --json") {
+            WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        using (var child = Process.Start(start)) {
+            child.BeginErrorReadLine();
+            string output = child.StandardOutput.ReadToEnd();
+            child.WaitForExit();
+            if (child.ExitCode != 0 || !output.Contains("\"state\":\"registered\""))
+                throw new InvalidOperationException("请在安装目录运行 geekworm-mail --status 检查配置冲突、禁用状态和文件权限。");
+        }
+    }
+
+    static void WritePath(object original, string updated, RegistryValueKind kind)
+    {
+        using (var key = Registry.CurrentUser.OpenSubKey("Environment", true)) {
+            if (key == null) throw new InvalidOperationException("无法更新用户 PATH，请检查用户环境变量权限。");
+            if (!Object.Equals(original, key.GetValue("Path", null, RegistryValueOptions.DoNotExpandEnvironmentNames)))
+                throw new InvalidOperationException("安装期间用户 PATH 已更改，请重新运行。");
+            key.SetValue("Path", updated, kind);
+        }
+        UIntPtr result;
+        SendMessageTimeout((IntPtr)65535, 26, UIntPtr.Zero, "Environment", 2, 1000, out result);
+    }
+
     [STAThread]
     static int Main(string[] args)
     {
+        return Run(args, AppDomain.CurrentDomain.BaseDirectory, WritePath);
+    }
+
+    internal static int Run(string[] args, string baseDir, Action<object, string, RegistryValueKind> writePath)
+    {
+        bool silent = args.Length > 0 && args[0] == "--silent";
+        string destination = null, client = null;
+        if (silent) {
+            for (int i = 1; i < args.Length; i += 2) {
+                if (i + 1 >= args.Length) return 2;
+                string value = args[i + 1];
+                if (args[i] == "--dir" && destination == null && !String.IsNullOrWhiteSpace(value))
+                    destination = value;
+                else if (args[i] == "--register" && client == null && (value == "codex" || value == "workbuddy"))
+                    client = value;
+                else return 2;
+            }
+        }
         bool check = args.Length == 1 && args[0] == "--check";
         bool status = (args.Length == 2 || args.Length == 3) && args[0] == "--path-status";
         bool remove = args.Length == 2 && args[0] == "--remove-path";
         bool finish = args.Length == 4 && args[0] == "--finish";
-        if (args.Length != 0 && !check && !status && !remove && !finish) return 2;
+        if (args.Length != 0 && !silent && !check && !status && !remove && !finish) return 2;
         try
         {
             if (finish) return Finish(args);
-            string folder = (status || remove ? Path.GetFullPath(args[1]) : AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\');
-            if (args.Length != 0 && (folder.Length <= 2 || folder.StartsWith(@"\\") || folder.IndexOfAny(new[] {';', '%'}) >= 0))
+            string folder = (status || remove ? Path.GetFullPath(args[1]) : baseDir).TrimEnd('\\');
+            if (!silent && args.Length != 0 && (folder.Length <= 2 || folder.StartsWith(@"\\") || folder.IndexOfAny(new[] {';', '%'}) >= 0))
                 throw new InvalidOperationException("请使用不含 ; 或 % 的本机专用目录。");
             bool exe = File.Exists(Path.Combine(folder, "geekworm-mail.exe"));
             bool lite = File.Exists(Path.Combine(folder, "geekworm-mail.cjs"));
@@ -225,9 +288,11 @@ internal static class Install
                     folder = Destination(window.Controls["target"].Text.Trim());
                 }
             }
-            string runtime = lite && !status && !remove ? CheckNode() : "";
+            if (silent) folder = Destination(destination ?? SuggestedFolder());
+            string node = null;
+            string runtime = lite && !status && !remove ? CheckNode(out node) : "";
             bool changed;
-            using (var key = Registry.CurrentUser.OpenSubKey("Environment", !check && !status))
+            using (var key = Registry.CurrentUser.OpenSubKey("Environment", false))
             {
                 if (key == null) throw new InvalidOperationException("无法访问用户环境变量。请联系管理员检查权限，或直接在解压目录运行。");
                 var value = key.GetValue("Path", null, RegistryValueOptions.DoNotExpandEnvironmentNames);
@@ -242,20 +307,23 @@ internal static class Install
                 if (check) return 0;
                 changed = updated != raw;
                 Action save = delegate {
-                    if (!changed) return;
-                    if (!Object.Equals(value, key.GetValue("Path", null, RegistryValueOptions.DoNotExpandEnvironmentNames)))
-                        throw new InvalidOperationException("安装期间用户 PATH 已更改，请重新运行。");
-                    key.SetValue("Path", updated, kind);
+                    if (changed) writePath(value, updated, kind);
                 };
                 if (remove) save();
                 else Deploy(source, folder, lite, save);
             }
-            if (changed)
-            {
-                UIntPtr result;
-                SendMessageTimeout((IntPtr)65535, 26, UIntPtr.Zero, "Environment", 2, 1000, out result);
-            }
             if (remove) return 0;
+            if (silent) {
+                Console.WriteLine("Installed: " + folder);
+                if (client == null) return 0;
+                try { Register(folder, node, client); }
+                catch (Exception ex) {
+                    Console.Error.WriteLine("Registration failed: " + client + ". " + ex.Message);
+                    return 3;
+                }
+                Console.WriteLine("Registered: " + client);
+                return 0;
+            }
             MessageBox.Show("安装完成\n" + folder + "\n" + runtime +
                 (changed ? "已加入用户 PATH" : "用户 PATH 已包含此目录") +
                 "\n请在此目录配置 config.ini，双击 " + (lite ? "geekworm-mail.cmd" : "geekworm-mail.exe") +
@@ -264,6 +332,7 @@ internal static class Install
         }
         catch (Exception ex)
         {
+            if (silent || check) Console.Error.WriteLine(ex.Message);
             if (args.Length == 0) MessageBox.Show(ex.Message + (ex is IOException || ex is UnauthorizedAccessException
                 ? "\n请退出正在使用程序的客户端，检查目录写入权限和磁盘空间后重试。" : ""),
                 "Geekworm Mail", MessageBoxButtons.OK, MessageBoxIcon.Error);

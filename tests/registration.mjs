@@ -35,6 +35,10 @@ for (const lite of [false, true]) {
   assert.match(plain('--status'), /用户 PATH/)
   assert.match(plain('--uninstall','--help'), /--confirmed/)
   const installer = join(dir, 'install.exe')
+  for (const args of [['--register', 'codex'], ['--silent', '--dir'], ['--silent', '--register', 'other'],
+    ['--silent', '--register', 'codex', '--register', 'workbuddy']]) {
+    assert.equal(spawnSync(installer, args, { env, windowsHide: true, timeout: 5000 }).status, 2)
+  }
   function checkInstall(path) {
     const isolated = Object.fromEntries(Object.entries(env).filter(([k]) => k.toUpperCase() !== 'PATH'))
     return spawnSync(installer, ['--check'], { env: { ...isolated, PATH: path }, windowsHide: true }).status
@@ -83,6 +87,36 @@ for (const lite of [false, true]) {
   }
   const cfg = join(codex, 'config.toml'), json = join(wb, 'mcp.json')
   const read = path => readFileSync(path, 'utf8')
+  const destination = dir + ' target'
+  const setupEnv = Object.fromEntries(Object.entries(env).filter(([key]) => key.toUpperCase() !== 'PATH'))
+  setupEnv.PATH = resolve(process.execPath, '..') + ';' + process.env.PATH
+  const silent = (...args) => spawnSync(harness, [dir, '--silent', '--dir', destination, ...args],
+    { env: setupEnv, cwd: home, windowsHide: true, timeout: 30000, encoding: 'utf8' })
+  copyFileSync('packaging/INSTALL.md', join(dir, 'INSTALL.md'))
+  const installed = silent()
+  assert.equal(installed.status, 0, installed.stderr)
+  assert(!existsSync(cfg) && !existsSync(json))
+  assert.equal(read(join(destination, 'INSTALL.md')), read('packaging/INSTALL.md'))
+  writeFileSync(join(destination, 'config.ini'), 'private-placeholder')
+  for (const name of ['codex', 'workbuddy']) {
+    const result = silent('--register', name)
+    assert.equal(result.status, 0, result.stderr)
+    assert(!result.stdout.includes('private-placeholder'))
+    if (name === 'codex') assert(!existsSync(json))
+  }
+  assert(read(cfg).includes(JSON.stringify(join(destination,file))))
+  const entry = JSON.parse(read(json)).mcpServers.geekworm_mail
+  assert.deepEqual(entry.args, lite ? [join(destination,file), 'mcp'] : ['mcp'])
+  assert.equal(entry.command, lite ? process.execPath : join(destination,file))
+  const previous = read(cfg)
+  assert.equal(silent('--register','codex').status, 0)
+  assert.equal(read(cfg),previous)
+  const conflict = '{"mcpServers":{"geekworm_mail":{"command":"other"}}}'
+  writeFileSync(json, conflict)
+  assert.equal(silent('--register','workbuddy').status, 3)
+  assert.equal(read(json),conflict)
+  assert.equal(read(join(destination, 'config.ini')), 'private-placeholder')
+  console.log('PASS silent install and both client registrations', file)
   const old = "# keep\n[mcp_servers.other]\ncommand = 'private-placeholder'\n"
   writeFileSync(cfg, old)
   writeFileSync(json, '{"mcpServers":{"other":{"command":"private-placeholder"}},"keep":true}')
