@@ -48,7 +48,7 @@ if (process.argv.includes('--workbuddy')) {
       .filter((x) => x.includes('geekworm_mail'))
       .join('\n'),
   )
-  cli('add', '-s', 'local', 'trace_mail', '--', process.execPath, resolve('p0/monitor.cjs'), exe)
+  cli('add', '-s', 'local', 'trace_mail', '--', process.execPath, resolve('tests/monitor.cjs'), exe)
   cli('list')
   const trace = readFileSync(join(home, 'methods.txt'), 'utf8').split(/\r?\n/)
   assert(
