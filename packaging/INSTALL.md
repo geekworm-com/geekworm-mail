@@ -1,13 +1,27 @@
 # Geekworm Mail 快速安装
 
-适用 Windows x64。两个版本均可直接解压，无需运行 npm install。程序使用系统自带的 Windows PowerShell 保护凭据。
+适用 Windows x64，需 .NET Framework 4.x。两个版本均可直接解压，无需运行 npm install。0.3.1 起，安装和使用均无需 PowerShell。
 
 | 版本 | 运行环境 | 启动文件 |
 | --- | --- | --- |
 | standalone 独立版 | 内置 Node.js，不需要另装 | geekworm-mail.exe |
-| lite 轻量版 | 需能执行 node.exe，已测试 Node.js x64 24.14.1 | geekworm-mail.cmd |
+| lite 轻量版 | 需 Windows x64 Node.js 24 或更高版本，已测试 24.14.1 | geekworm-mail.cmd |
 
-下文提到的 EXE 和双击操作，轻量版使用同目录 CMD。升级轻量版时同时替换 CJS 和 CMD。
+从 0.5.0 起，轻量版安装器在修改用户 PATH 前检查 PATH 中找到的第一个 node.exe 的版本和架构。缺失或不兼容时停止安装并提示原因。请安装符合要求的 Node.js 后重新打开终端和安装器，或改用独立版。安装器不会代装 Node.js。跳过安装直接运行时，轻量版也会检查版本、架构和内置 SQLite 支持。
+
+两个版本都提供 `install.exe`。下文的邮箱登录检查使用 `geekworm-mail.exe`，轻量版使用 `geekworm-mail.cmd`。升级轻量版时同时替换 CJS 和 CMD。
+
+## 安装到用户 PATH
+
+核对 ZIP 校验值，解压到仅本人可写的本机固定目录，双击 `install.exe`。不要混放两个版本，也不要把下载目录、网络共享或含分号、百分号的目录加入 PATH。安装只追加当前目录，重复运行不会重复添加。便携使用可跳过。无需管理员权限、PowerShell 或手动运行脚本。
+
+重新打开命令提示符，运行 `where.exe geekworm-mail` 查看命令位置，再运行 `geekworm-mail --status`。若路径不对，检查用户 PATH 中的旧目录，必要时注销后重新登录。
+
+程序按需在当前用户的 `%LOCALAPPDATA%\Geekworm\Mail\tmp` 下临时释放内置凭据组件，使用 Windows DPAPI 保护密码和操作预览。组件通过私有管道传递数据，结束后尝试删除临时程序。请保留系统安全策略。
+
+- `CREDENTIAL_HELPER_FAILED` 表示组件无法运行。检查 .NET Framework、目录权限及应用控制策略，必要时联系管理员。
+- `CREDENTIAL_DECRYPT_FAILED` 表示解密失败。核对 Windows 用户和电脑后再考虑重设密码。
+- `CREDENTIAL_SAVE_FAILED` 表示凭据未保存。检查 DPAPI 和数据目录写权限。导入失败后及时清空 INI 中残留的明文密码。
 
 ## 第一次使用
 
@@ -83,6 +97,20 @@ Gmail 若选 SMTP 465，请同时改为 `security = ssl`。
 
 ## 接入 Codex 或 WorkBuddy
 
+在 CMD 中执行所需的命令，修改前先退出对应客户端。便携版在解压目录中操作。
+
+```cmd
+geekworm-mail --register codex
+geekworm-mail --register workbuddy
+geekworm-mail --status
+```
+
+两条注册命令分别写入用户级配置，使用程序的绝对路径。无需填写密码。重启客户端后核对工具列表。移动目录前先用旧程序取消注册，再用新目录里的程序重新注册。重复注册不更改已有的同路径配置，已禁用的项需在客户端启用。
+
+### 手动接入
+
+每个客户端配置一次，共用同一份程序。将 `--mcp-config` 输出中的 `geekworm_mail` 项合并到 WorkBuddy 的 `mcpServers` 中，保留其他服务。Codex 使用 TOML，将输出的命令与参数分别填入下方示例。更换目录或 Node.js 路径后重新生成。
+
 在客户端添加本地 MCP 服务，名称填 `geekworm_mail`，传输方式选 STDIO，独立版命令填 EXE 完整路径，参数只填 `mcp`。轻量版命令填 `node` 或 node.exe 的绝对路径，第一个参数是 geekworm-mail.cjs 的绝对路径，第二个参数是 `mcp`。在不同目录解压时，记得调整示例路径。
 
 - [Codex 配置示例](codex.example.toml)
@@ -104,3 +132,12 @@ Gmail 若选 SMTP 465，请同时改为 `security = ssl`。
 让正在执行的任务完成，断开该 EXE 的 MCP 连接，备份旧 EXE。核对新版来源后，替换同路径的程序文件，按上面的升级说明核对完整 config.ini。双击复查后重连客户端。需要回退时在数据库结构兼容的前提下恢复旧 EXE。遇到 INCOMPATIBLE_DATABASE 请停用并联系维护人员。
 
 数据和加密凭据位于 `%LOCALAPPDATA%\Geekworm\Mail`，请勿删除或随包转发。升级后重新预览尚未提交的邮件。对发送结果未知的邮件先核实，不要重复发送。
+
+## 取消注册和卸载
+
+仅断开一个客户端时用 `geekworm-mail --unregister codex` 或 `geekworm-mail --unregister workbuddy`。不会删除程序或影响另一个客户端。
+
+1. 退出所有使用该程序的客户端，在解压目录打开 CMD，运行 `geekworm-mail --status` 核对程序位置。
+2. 运行 `geekworm-mail --uninstall` 核对预览。检查 `unregister`、`removePath` 和 `removeFiles`，尤其注意同目录是否还有其他工具。
+3. 确认后运行 `geekworm-mail --uninstall --confirmed`。仅移除匹配的用户级注册项、本目录的用户 PATH 条目和列出的程序文件。保留 config.ini、个人数据、Skill、说明文件和其他客户端的配置。不会删除服务器邮件或整个目录。
+4. 轻量版返回 `removed`。独立版返回 `removal_scheduled`，由临时组件在进程退出后核对摘要并删除 EXE。几秒后查看 `verify` 指向的文件是否消失。若仍存在，关闭占用进程，重新预览。临时组件可能保留在个人数据的 tmp 目录中。重新打开 CMD 后检查 PATH。

@@ -4,16 +4,15 @@ import { media, mediaSchema } from './media'
 import { send, sendSchema } from './send'
 import { syncSchema, synchronize, status } from './sync'
 import { parseArgs } from 'node:util'
+import { clientCommand, serverConfig } from './clients'
 import { existsSync, rmSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { z } from 'zod'
-import { execFileSync } from 'node:child_process'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { Store } from './store'
 import { address, MailError } from './model'
-import { saveSecret, secretPath } from './local'
-import { importIni, check, desktopCheck } from './setup'
+import { promptPassword, saveSecret, secretPath } from './local'
+import { importIni, check, desktopCheck, hints } from './setup'
 
 declare const VERSION: string
 
@@ -180,13 +179,8 @@ function configurePassword(email: string, action: string) {
   else if (action === 'set') {
     if (!process.stdin.isTTY) throw new MailError('INTERACTIVE_ONLY')
     // Read from the Windows console without echo. Never put passwords in arguments.
-    const ps = join(process.env.SystemRoot!, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-    process.stderr.write('Client password (hidden, Enter to finish): ')
-    const script =
-      "$ErrorActionPreference='Stop'; $s=New-Object Security.SecureString; while($true){$k=[Console]::ReadKey($true); if($k.Key -eq 'Enter'){break}; if($k.Key -eq 'Escape'){exit 1}; if($k.Key -eq 'Backspace'){if($s.Length){$s.RemoveAt($s.Length-1)}}elseif(![char]::IsControl($k.KeyChar)){$s.AppendChar($k.KeyChar)}}; $b=[Text.Encoding]::UTF8.GetBytes(([Net.NetworkCredential]::new('',$s)).Password); [Console]::OpenStandardOutput().Write($b,0,$b.Length)"
-    const raw = execFileSync(ps, ['-NoProfile', '-Command', script], {
-      stdio: ['inherit', 'pipe', 'ignore'],
-    })
+    process.stderr.write('Client password (hidden, Enter to finish, Esc to cancel): ')
+    const raw = promptPassword()
     try {
       saveSecret(owner, raw)
     } finally {
@@ -196,7 +190,6 @@ function configurePassword(email: string, action: string) {
   return { address: email, stored: existsSync(secretPath(id)) }
 }
 function cli(op: string, args: string[]) {
-  if (op === '--version') return { version: VERSION }
   if (!op || op === '--help' || args.includes('--help'))
     return {
       version: VERSION,
@@ -212,6 +205,9 @@ function cli(op: string, args: string[]) {
         'move|delete|folder --submit previewId --confirmed',
         'search [terms...] [--match all|any --field both|subject|body --sender address --recipient address --reply-to address --from date --until date --unread --flagged --has-attachment --limit N --cursor token]',
         'mcp',
+        '--mcp-config (print standalone mcpServers JSON with absolute paths)',
+        '--register codex|workbuddy', '--unregister codex|workbuddy', '--status',
+        '--uninstall [--confirmed] (preview first, keep user data)',
         '--check (IMAP and SMTP login only, no mail sent)',
         '--accounts',
         '--configure <json-file> (replace active list)',
@@ -220,6 +216,8 @@ function cli(op: string, args: string[]) {
       disabled: [],
       readOnly: false,
     }
+  if (['--status', '--register', '--unregister', '--uninstall'].includes(op)) return clientCommand(op, args, VERSION)
+  if (op === '--version') return { version: VERSION }
   if (op === '--check' && args.length === 0) return check(importIni())
   if (op === '--accounts' || Object.hasOwn(operations, op)) importIni()
   if (op === '--credential' && args.length === 2) return configurePassword(args[0], args[1])
@@ -316,8 +314,69 @@ function cli(op: string, args: string[]) {
   } else if (pos.length) input[op === 'search' ? 'query' : op === 'sync' ? 'mode' : 'ref'] = pos[0]
   return invoke(op as Op, input)
 }
+function display(op: string, data: unknown) {
+  const d = data as Record<string, string>
+  const title = 'Geekworm Mail v' + VERSION
+  if (d.usage) {
+    const lines = (data as { usage: string[] }).usage.filter(line =>
+      line.split(' ')[0].split('|').includes(op) || (op === 'delete' && line.startsWith('move ')))
+    if (lines.length) return [title, ...lines.map(line => '  geekworm-mail ' + line)].join('\n')
+    return title + `
+用法  geekworm-mail <命令> [选项]
+
+邮件操作
+  search [关键词]       搜索本地邮件，加 --latest 拉取新邮件
+  get <ref>             读取邮件正文
+  thread <ref>          查看往来记录
+  media <ref> --part N  下载附件或内嵌图片
+  send --json 文件      预览新邮件或回复，确认后可保存草稿或发送
+  sync                  按需同步邮件
+  move                  移动邮件
+  delete                将邮件移至回收站
+  folder                列出、创建或重命名文件夹
+
+MCP 管理
+  mcp                           启动本地 MCP 服务
+  --mcp-config                  输出客户端配置 JSON
+  --status                      查看程序路径和注册状态
+  --register codex|workbuddy    注册到指定客户端
+  --unregister codex|workbuddy  取消注册
+  --uninstall [--confirmed]     默认预览，加 --confirmed 执行卸载
+
+账号管理
+  --check                       检查收发登录，不发信
+  --accounts                    列出账号
+  --configure <文件>            用 JSON 文件替换账号列表
+  --credential <邮箱> set|clear 设置或清除凭据
+
+通用选项
+  --help      查看帮助，例如 geekworm-mail search --help
+  --version   查看版本
+  --json      帮助、版本、连接检查、状态、注册、取消注册和卸载输出 JSON`
+  }
+  if (op === '--version') return title
+  if (op === '--check') return ['邮箱  ' + d.address, 'IMAP  ' + (hints[d.imap] ?? d.imap),
+    'SMTP  ' + (hints[d.smtp] ?? d.smtp)].join('\n')
+  const states: Record<string, string> = { registered: '已注册', absent: '未注册', conflict: '配置冲突',
+    invalid: '配置无效', disabled: '已禁用' }
+  if (op === '--status') {
+    const { clients, paths } = data as Record<string, Record<string, string>>
+    return [title, '程序  ' + d.program, '用户 PATH  ' + (d.userPath == null ? '未知' : d.userPath ? '已加入' : '未加入'),
+      ...Object.entries(clients).map(([key, state]) => key + '  ' + (states[state] ?? state) + '  ' + paths[key])].join('\n')
+  }
+  if (op === '--uninstall') {
+    const { unregister, removeFiles } = data as Record<string, string[]>
+    return [d.mode === 'preview' ? '卸载预览（未执行）' : d.mode === 'removed' ? '已卸载' : '已安排退出后删除，请核对 ' + d.verify,
+      ...unregister.map(p => '取消注册  ' + p), ...(d.removePath ? ['移出用户 PATH  ' + d.removePath] : []),
+      ...removeFiles.map(p => '删除  ' + p), '保留 config.ini、用户数据、技能和其他文件。'].join('\n')
+  }
+  return d.client + '  ' + (states[d.state] ?? d.state) + (d.changed ? '' : '（无变化）') + '\n' + d.path
+}
 const [op, ...args] = process.argv.slice(2)
-if (!op && process.stdin.isTTY && process.stdout.isTTY) {
+if (op === '--mcp-config' && !args.length) {
+  const server = serverConfig
+  console.log(JSON.stringify({ mcpServers: { geekworm_mail: server } }, null, 2))
+} else if (!op && process.stdin.isTTY && process.stdout.isTTY) {
   desktopCheck().catch(() => {
     process.exitCode = 1
   })
@@ -327,8 +386,12 @@ if (!op && process.stdin.isTTY && process.stdout.isTTY) {
     process.exitCode = 1
   })
 } else {
-  result(() => cli(op, args)).then((out) => {
-    console.log(JSON.stringify(out))
+  const management = ['--help', '--version', '--check', '--status', '--register', '--unregister', '--uninstall'].includes(op)
+  const text = (management || args.includes('--help')) && !args.includes('--json')
+  result(() => cli(op, management ? args.filter(arg => arg !== '--json') : args)).then((out) => {
+    if (!text) console.log(JSON.stringify(out))
+    else if (out.code) console.error(hints[out.code] ?? '操作失败，请检查参数和配置。', out.code)
+    else console.log(display(op, out.data))
     if (out.status !== 'ok') process.exitCode = 1
   })
 }

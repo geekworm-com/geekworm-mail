@@ -10,7 +10,7 @@ assert.equal(
   JSON.parse(
     execFileSync(
       lite ? process.execPath : resolve('build', exe),
-      lite ? [resolve('build', exe), '--version'] : ['--version'],
+      lite ? [resolve('build', exe), '--version', '--json'] : ['--version', '--json'],
     ),
   ).data.version,
   version,
@@ -18,7 +18,7 @@ assert.equal(
 const sha = (p) => require('node:crypto').createHash('sha256').update(fs.readFileSync(p)).digest('hex')
 assert.equal(sha(join('build', exe)), read(join('build', exe + '.sha256')).split(' ')[0])
 const out = fs.mkdtempSync(resolve('build/stage-'))
-for (const file of [exe, exe + '.sha256']) fs.copyFileSync(join('build', file), join(out, file))
+for (const file of [exe, exe + '.sha256', 'install.exe']) fs.copyFileSync(join('build', file), join(out, file))
 for (const file of ['INSTALL.md', 'USAGE.md', 'codex.example.toml', 'workbuddy.example.json'])
   fs.copyFileSync(
     join(__dirname, lite && file.includes('.example.') ? 'lite/' + file : file),

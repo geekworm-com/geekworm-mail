@@ -68,7 +68,7 @@ const m = {
     { part: '3', name: 'a.png', size: 11 },
   ],
 }
-assert.equal(cli('--help').status, 'ok')
+assert.equal(cli('--help', '--json').status, 'ok')
 assert(!existsSync(dir))
 assert.equal(cli('search').code, 'NO_ACCOUNTS')
 assert.equal(configure(ca).data[0].imap.port, 993)
@@ -185,6 +185,10 @@ const secret = randomBytes(32)
 saveSecret(owner, secret)
 assert(!readFileSync(secretPath(id)).includes(secret))
 assert.deepEqual(readSecret(owner), secret)
+const encrypted = readFileSync(secretPath(id))
+writeFileSync(secretPath(id), Buffer.from('invalid'))
+assert.throws(() => readSecret(owner), /CREDENTIAL_DECRYPT_FAILED/)
+writeFileSync(secretPath(id), encrypted)
 configure({ ...ca, imap: { host: 'changed.example.invalid', port: 993 } }, cb)
 const changed = new Store()
 assert.throws(() => readSecret(changed.account(a)), /CREDENTIAL_TARGET_CHANGED/)
@@ -246,10 +250,10 @@ const runPortable = (...args) => {
   assert(!(r.stdout + r.stderr).includes(token))
   return JSON.parse(r.stdout)
 }
-assert.equal(runPortable('--check').code, 'INI_MISSING')
+assert.equal(runPortable('--check', '--json').code, 'INI_MISSING')
 const template = readFileSync('packaging/config.ini', 'utf8')
 writeFileSync(ini, template)
-assert.equal(runPortable('--check').code, 'NO_ACCOUNTS')
+assert.equal(runPortable('--check', '--json').code, 'NO_ACCOUNTS')
 writeFileSync(ini, sample + '\npassword = x')
 assert.equal(runPortable('--accounts').code, 'INVALID_INI')
 writeFileSync(ini, sample)
@@ -258,7 +262,7 @@ const filled = template
   .replace('email =', 'email = test@example.invalid')
   .replace('password =', 'password = ' + token)
 writeFileSync(ini, '\uFEFF' + filled)
-assert.equal(runPortable('--help').status, 'ok')
+assert.equal(runPortable('--help', '--json').status, 'ok')
 assert(readFileSync(ini, 'utf8').includes(token))
 const starts = await Promise.all(
   [1, 2].map(() => promisify(execFile)(app, ['--accounts'], { cwd: root, env, timeout: 20000 })),

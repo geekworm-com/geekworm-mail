@@ -16,13 +16,49 @@
 
 签名由 AI 在拟稿时合并，程序按预览内容发送。预览时检查实际收件人、抄送、附件和签名。提交结果未知时先核实，避免重复发信。
 
-## PowerShell 命令
+## 命令提示符（CMD）
+
+运行 `geekworm-mail --help` 查看中文帮助，运行 `geekworm-mail search --help` 查看搜索参数。`geekworm-mail search X1202` 只查缓存，`geekworm-mail search --latest` 拉取新邮件。
+
+从 0.5.0 起，`--help`、`--version`、`--check`、`--status`、`--register`、`--unregister` 和 `--uninstall` 默认显示文本。脚本读取原有 JSON 时请追加 `--json`，例如 `geekworm-mail --status --json`。邮件命令和 `--mcp-config` 仍返回 JSON。`send --json draft.json` 中的参数仍用于指定预览文件。
+
+### 客户端管理
+
+| 命令 | 操作 |
+| --- | --- |
+| `geekworm-mail --register codex` | 写入 CODEX_HOME 下的 config.toml，默认位于用户目录的 .codex |
+| `geekworm-mail --register workbuddy` | 写入用户目录的 .workbuddy/mcp.json |
+| `geekworm-mail --unregister codex` / `--unregister workbuddy` | 仅移除该客户端中匹配本程序的 geekworm_mail |
+| `geekworm-mail --status` | 查看当前版本、程序路径、用户 PATH 和两份用户级配置 |
+| `geekworm-mail --uninstall` | 预览程序卸载，核对后追加 `--confirmed` 执行，详见[安装指南](INSTALL.md#取消注册和卸载) |
+
+这些命令无需邮箱配置，不触发同步。状态值 registered 表示启动参数匹配，disabled 表示已禁用，absent 表示未配置，conflict 表示同名配置与当前启动参数不一致，invalid 表示无法安全读取配置。userPath 为 null 时无法核实用户 PATH。实际连接请在客户端检查。项目级配置不在操作范围内。
+
+遇到 CLIENT_ENTRY_CONFLICT 请检查原路径，使用旧版所在目录取消注册或在客户端手工移除旧项。遇到 INVALID_*_CONFIG、UNSUPPORTED_*_CONFIG 或 CLIENT_CONFIG_CHANGED 时先检查原文件，避免并发编辑。EXE_BUSY 表示需先退出正在使用程序的客户端。卸载中断时可能已有部分变更，请重新核对状态和预览。
+
+### 常用检查
+
+双击安装目录内的 `install.exe` 后在新开的 CMD 中执行以下命令。
+
+```cmd
+where.exe geekworm-mail
+geekworm-mail --version
+geekworm-mail --mcp-config
+geekworm-mail --check
+```
+
+`--mcp-config` 直接返回客户端配置 JSON，无需邮箱配置，不登录、不同步、不写入客户端设置。独立版使用 EXE 绝对路径，轻量版使用 node.exe 和 CJS 绝对路径。便携模式在解压目录运行同样的命令。
+
+如已配置账号，在 CMD 中运行 `geekworm-mail --credential a@example.invalid set` 可隐藏输入专用密码。替换为自己的账号，按 Enter 保存或 Esc 取消。安装、隐藏输入和凭据读写均不需要 PowerShell。
+
+## PowerShell 命令（可选）
 
 在解压目录打开 PowerShell，先设置程序路径。示例中的邮箱、日期、目录及 REF1 等占位符请换成实际值。
 
 ```powershell
 $mail = if (Test-Path .\geekworm-mail.exe) { '.\geekworm-mail.exe' } else { '.\geekworm-mail.cmd' }
 & $mail --help
+& $mail --mcp-config
 & $mail --check
 ```
 

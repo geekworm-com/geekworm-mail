@@ -13,13 +13,19 @@ Geekworm Mail 让你从命令行、Codex 或 WorkBuddy 处理支持 IMAP 和 SMT
 | 压缩包名称包含 | 适合谁 | 双击启动 |
 | --- | --- | --- |
 | **standalone** | 普通员工，内置 Node.js 26.15.1 | `geekworm-mail.exe` |
-| **lite** | 已安装 Windows x64 Node.js 的用户，已用 24.14.1 测试 | `geekworm-mail.cmd` |
+| **lite** | Windows x64 Node.js 24 或更高版本，已用 24.14.1 测试 | `geekworm-mail.cmd` |
 
-两版功能相同，均无需安装 npm 依赖。轻量版请先运行 `node -v`，确认终端及 AI 客户端都能找到 Node.js。两版都使用系统自带的 Windows PowerShell 保护凭据。
+从 0.5.0 起，轻量版 `install.exe` 在修改用户 PATH 前检查 PATH 中的 Node.js 版本和架构。检查失败时提示原因并退出，不自动安装 Node.js。直接启动也会检查运行环境。
+
+`geekworm-mail --help` 显示中文帮助。`--help`、`--version`、`--check`、`--status`、`--register`、`--unregister`、`--uninstall` 默认输出文本，脚本请追加 `--json`。邮件命令与 `--mcp-config` 仍输出 JSON。
+
+两版功能相同，均无需安装 npm 依赖。轻量版请先运行 `node -v`，确认终端及 AI 客户端都能找到 Node.js。自 0.3.1 起，安装、隐藏输入、凭据保护和邮件操作都无需 PowerShell。内置组件使用 Windows .NET Framework 4.x 和当前用户的 DPAPI，原电脑同一 Windows 用户可沿用旧凭据。
 
 ## 首次使用
 
-1. 核对 ZIP 的 SHA-256，解压到本人可写、不会共享或同步的目录，例如 `D:\Geekworm-Mail`。
+两版均支持双击 **`install.exe`** 将解压目录加入当前用户 PATH。只需安装一份，Codex 和 WorkBuddy 分别接入。选择本人专用的固定目录，不要直接在下载目录运行。便携使用可跳过安装。
+
+1. 核对 ZIP 的 SHA-256，解压到独立目录，例如 `D:\Geekworm-Mail`，双击其中的 `install.exe`。无需管理员权限。
 2. 用记事本编辑同目录的 `config.ini`，先核对两段服务器设置，再填写邮箱和客户端专用密码。保存并关闭编辑器。
 3. 双击上表的启动文件，确认 IMAP 和 SMTP 都能登录。检查不会同步邮件或发送测试信。
 4. 重新打开配置文件，确认密码行已清空。若导入失败，请立即检查并移除残留明文。
@@ -50,6 +56,31 @@ security = ssl
 
 ## 接入 AI 客户端
 
+### 命令行注册（0.4.0 起）
+
+安装后新开 CMD，按需选择客户端。一次安装可同时供两个客户端使用。注册后重启对应客户端。
+
+```cmd
+geekworm-mail --register codex
+geekworm-mail --register workbuddy
+geekworm-mail --status
+```
+
+注册只更新当前用户的 `geekworm_mail` 项。Codex 使用 `%CODEX_HOME%\config.toml`，未设置时使用 `%USERPROFILE%\.codex\config.toml`。WorkBuddy 使用 `%USERPROFILE%\.workbuddy\mcp.json`。`--status` 列出版本、程序路径、用户 PATH 和两个客户端的配置状态，不检查邮箱登录或客户端连接。同名配置指向其他程序时保留原项。
+
+只取消某个客户端的接入，执行 `geekworm-mail --unregister codex` 或 `geekworm-mail --unregister workbuddy`。卸载程序前先退出使用它的客户端，在程序目录运行 `geekworm-mail --uninstall` 查看清单。核对后执行 `geekworm-mail --uninstall --confirmed`。保留个人配置、邮件、凭据和 Skill。独立版退出后再删除 EXE，请按[安装指南](packaging/INSTALL.md)核验。
+
+### 手动配置
+
+安装后重新打开命令提示符（CMD）和 AI 客户端。运行下列命令确认路径并生成本机配置。
+
+```cmd
+where.exe geekworm-mail
+geekworm-mail --mcp-config
+```
+
+输出为可复制的 `mcpServers` JSON，包含绝对路径，不包含邮箱和密码。WorkBuddy 可将 `geekworm_mail` 合并到已有的 `mcpServers` 中。Codex 用下方 TOML 示例，按输出填写 `command` 和 `args`。移动目录后请移除用户 PATH 中的旧路径，重新安装并更新各客户端配置。
+
 添加本地 STDIO 服务 `geekworm_mail`。示例路径请换成实际安装路径。每个 ZIP 都带有对应的 Codex 和 WorkBuddy 配置示例。
 
 | 版本 | 命令 | 参数，按顺序分别填写 |
@@ -75,7 +106,7 @@ security = ssl
 
 ## 命令行示例
 
-在解压目录打开 PowerShell，选择其中一行设置程序路径。
+已安装的用户可直接在 CMD 执行 `geekworm-mail --check`。以下 PowerShell 示例可选，在解压目录选择其中一行设置程序路径。
 
 ```powershell
 $mail = '.\geekworm-mail.exe'  # 独立版
@@ -94,7 +125,7 @@ $mail = '.\geekworm-mail.exe'  # 独立版
 
 ## 从源码构建
 
-开发环境已验证 Windows x64、Node.js 24.14.1、Windows PowerShell、PowerShell 7 和 Git for Windows 自带的 OpenSSL。请在干净的项目目录执行，勿在 `build/` 或 `dist/` 中放置个人配置。
+开发和打包使用 Windows x64、.NET Framework 4.x 自带的 C# 编译器、Node.js、PowerShell 7 和 Git for Windows 自带的 OpenSSL。请在干净的项目目录执行，勿在 `build/` 或 `dist/` 中放置个人配置。
 
 ```powershell
 npm ci --ignore-scripts

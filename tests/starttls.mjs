@@ -95,7 +95,7 @@ export async function testStartTLS({ root, env, exe, prefix, ca, directPort }) {
       assert.equal((await login('--accounts')).code, 'INVALID_INI')
     }
     writeFileSync(file, config)
-    const result = await login('--check')
+    const result = await login('--check', '--json')
     assert.equal(result.status, 'ok', JSON.stringify(result))
     assert.deepEqual(auth.sort(), [
       ['AUTH', true],
@@ -106,23 +106,23 @@ export async function testStartTLS({ root, env, exe, prefix, ca, directPort }) {
     assert.equal(clean.match(/security = starttls/g)?.length, 2)
     auth.length = 0
     refuse = true
-    const rejected = await login('--check')
+    const rejected = await login('--check', '--json')
     assert.equal(rejected.data.imap, 'TLS_FAILED')
     assert.equal(rejected.data.smtp, 'TLS_FAILED')
     refuse = false
     delete local.NODE_EXTRA_CA_CERTS
-    const invalidCert = await login('--check')
+    const invalidCert = await login('--check', '--json')
     assert.notEqual(invalidCert.data.imap, 'OK')
     assert.notEqual(invalidCert.data.smtp, 'OK')
     assert.equal(auth.length, 0)
     local.NODE_EXTRA_CA_CERTS = ca
     writeFileSync(file, clean.replace('starttls', 'ssl'))
-    assert.equal((await login('--check')).code, 'INI_SERVER_MISMATCH')
+    assert.equal((await login('--check', '--json')).code, 'INI_SERVER_MISMATCH')
     writeFileSync(
       file,
       config.replace('STARTTLS', 'ssl').replace('port=' + imap.address().port, 'port=' + directPort),
     )
-    assert.equal((await login('--check')).status, 'ok')
+    assert.equal((await login('--check', '--json')).status, 'ok')
     assert.deepEqual(auth, [['AUTH', true]])
     console.log(
       'PASS custom INI, mandatory STARTTLS, refusal, untrusted TLS, mixed TLS and credential rebinding',

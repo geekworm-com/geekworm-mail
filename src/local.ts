@@ -1,7 +1,7 @@
 import { join, isAbsolute } from 'node:path'
-import { mkdirSync, writeFileSync, renameSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmdirSync, writeFileSync, renameSync, readFileSync, rmSync } from 'node:fs'
 import { randomUUID, createHash } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { MailError } from './model'
 
 export function dataRoot() {
@@ -12,22 +12,44 @@ export function dataRoot() {
     mkdirSync(join(dir, folder), { recursive: true })
   return dir
 }
+// esbuild embeds the helper in both editions. Only executable code is staged on disk.
+const helper = Buffer.from(require('../build/credentials.json'), 'base64')
 export function dpapi(method: 'Protect' | 'Unprotect', data: Buffer) {
-  const ps = join(process.env.SystemRoot!, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-  const script =
-    "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Security; $v=[Console]::OpenStandardInput(); $buf=New-Object IO.MemoryStream; $v.CopyTo($buf); $b=[Security.Cryptography.ProtectedData]::" +
-    method +
-    "($buf.ToArray(),$null,'CurrentUser'); [Console]::OpenStandardOutput().Write($b,0,$b.Length)"
+  return credentialOperation(method, data)
+}
+export function promptPassword() {
+  return credentialOperation('prompt')
+}
+function credentialOperation(method: 'Protect' | 'Unprotect' | 'prompt', data?: Buffer) {
+  const prompt = method === 'prompt'
+  let dir: string | undefined
   try {
-    return execFileSync(ps, ['-NoProfile', '-NonInteractive', '-Command', script], {
+    dir = mkdtempSync(join(dataRoot(), 'tmp', 'credential-'))
+    const exe = join(dir, 'credentials.exe')
+    writeFileSync(exe, helper, { flag: 'wx' })
+    const result = spawnSync(exe, [method], {
+      cwd: dir,
       input: data,
-      windowsHide: true,
+      windowsHide: !prompt,
       maxBuffer: 8 * 1024 * 1024,
-      timeout: 15000,
-      stdio: ['pipe', 'pipe', 'ignore'],
+      timeout: prompt ? 0 : 15000,
+      stdio: [prompt ? 'inherit' : 'pipe', 'pipe', 'ignore'],
     })
-  } catch {
-    throw new MailError('CREDENTIAL_UNAVAILABLE')
+    if (result.status === 0 && !result.error && result.stdout) return result.stdout
+    if (result.status === 3 && prompt) throw new MailError('CREDENTIAL_CANCELLED')
+    if (result.status === 2)
+      throw new MailError(method === 'Protect' ? 'CREDENTIAL_SAVE_FAILED' : 'CREDENTIAL_DECRYPT_FAILED')
+    throw new MailError('CREDENTIAL_HELPER_FAILED')
+  } catch (e) {
+    if (e instanceof MailError) throw e
+    throw new MailError('CREDENTIAL_HELPER_FAILED')
+  } finally {
+    if (dir) {
+      try {
+        rmSync(join(dir, 'credentials.exe'), { force: true })
+        rmdirSync(dir)
+      } catch { /* A scanner may still hold the executable. No secrets are stored here. */ }
+    }
   }
 }
 export function secretPath(id: string) {
@@ -49,6 +71,9 @@ export function saveSecret(owner: Owner, secret: Buffer) {
   try {
     writeFileSync(tmp, dpapi('Protect', payload), { flag: 'wx' })
     renameSync(tmp, path)
+  } catch (e) {
+    if (e instanceof MailError) throw e
+    throw new MailError('CREDENTIAL_SAVE_FAILED')
   } finally {
     payload.fill(0)
     rmSync(tmp, { force: true })
@@ -58,7 +83,8 @@ export function readSecret(owner: Owner) {
   let payload: Buffer
   try {
     payload = dpapi('Unprotect', readFileSync(secretPath(owner.id)))
-  } catch {
+  } catch (e) {
+    if (e instanceof MailError) throw e
     throw new MailError('CREDENTIAL_UNAVAILABLE')
   }
   try {

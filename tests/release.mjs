@@ -65,8 +65,8 @@ function install(source, error, script = installer) {
 }
 install(prev)
 writeFileSync(join(target, 'config.ini'), readFileSync('packaging/config.ini'))
-assert.equal(cli('--version').data.version, '0.5.0-p5.1')
-cli('--help')
+assert.equal(cli('--version', '--json').data.version, '0.5.0-p5.1')
+cli('--help', '--json')
 assert(!existsSync(dbPath))
 const account = 'demo@example.invalid',
   cfg = join(home, 'test.json')
@@ -154,7 +154,7 @@ async function mcp(busy) {
   await client.connect(transport)
   const pid = transport.pid
   try {
-    assert.equal(client.getServerVersion().version, cli('--version').data.version)
+    assert.equal(client.getServerVersion().version, cli('--version', '--json').data.version)
     const call = async (name, args) =>
       JSON.parse((await client.callTool({ name: 'mail_' + name, arguments: args })).content[0].text)
     for (const [name, args, params] of [
@@ -177,7 +177,7 @@ async function mcp(busy) {
 }
 await mcp(true)
 install(rc)
-assert.equal(cli('--version').data.version, version)
+assert.equal(cli('--version', '--json').data.version, version)
 assert.equal(cli('send', '--submit', before.previewId, '--confirmed').code, 'PREVIEW_EXPIRED')
 check()
 await mcp(false)

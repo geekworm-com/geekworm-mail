@@ -162,6 +162,13 @@ buildSync({
 const { Store } = (await import('../build/p2/store.js')).default
 const { saveSecret } = (await import('../build/p2/local.js')).default
 try {
+  const config = await promisify(execFile)(exe, [...prefix, '--mcp-config'], { env, cwd: root })
+  assert.deepEqual(JSON.parse(config.stdout), {
+    mcpServers: { geekworm_mail: { command: exe, args: [...prefix, 'mcp'] } },
+  })
+  assert(!existsSync(join(root, 'Geekworm/Mail/mail.sqlite')))
+  assert.equal(traffic, 0)
+  console.log('PASS --mcp-config absolute paths, no mail setup')
   await cli('--configure', file)
   const s = new Store(),
     owner = s.account()

@@ -8,28 +8,32 @@ foreach ($variant in 'standalone','lite') {
   $stage = node packaging/stage.cjs $variant
   if ($LASTEXITCODE -ne 0 -or !$stage) { throw 'Staging failed' }
   $temp = Join-Path $stage '../' -AdditionalChildPath "$([guid]::NewGuid()).zip"
-  $test = Join-Path $stage '../' -AdditionalChildPath "unpack-$([guid]::NewGuid())"
+  $test = Join-Path (Split-Path -Parent $stage) "unpack-$([guid]::NewGuid())"
   [IO.Compression.ZipFile]::CreateFromDirectory($stage,$temp)
   [IO.Compression.ZipFile]::ExtractToDirectory($temp,$test)
   $files = Get-ChildItem -LiteralPath $stage -File
-  if ($files.Count -ne $(if ($variant -eq 'lite') {9} else {8}) -or (Get-ChildItem -LiteralPath $test -Recurse -Force).Count -ne $files.Count) { throw 'Unexpected package contents' }
+  if ($files.Count -ne $(if ($variant -eq 'lite') {10} else {9}) -or (Get-ChildItem -LiteralPath $test -Recurse -Force).Count -ne $files.Count) { throw 'Unexpected package contents' }
   foreach ($file in $files) {
     $actual = Get-FileHash -LiteralPath (Join-Path $test $file.Name)
     if ($actual.Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) { throw "Mismatch: $($file.Name)" }
   }
   $bin = Join-Path $test 'geekworm-mail.exe'
+  $installer = Start-Process -FilePath (Join-Path $test 'install.exe') -ArgumentList '--check' -Wait -PassThru -WindowStyle Hidden
+  if ($installer.ExitCode -ne 0) { throw 'Installer preflight failed' }
   $prefix = @()
   if ($variant -eq 'lite') {
     if (Test-Path -LiteralPath $bin) { throw 'Unexpected bundled runtime' }
     $bin = (Get-Command node.exe).Source
     $prefix = @(Join-Path $test 'geekworm-mail.cjs')
     $wrapper = Join-Path $test 'geekworm-mail.cmd'
-    if ((& $wrapper --version | ConvertFrom-Json).data.version -ne $version) { throw 'Launcher failed' }
+    if ((& $wrapper --version --json | ConvertFrom-Json).data.version -ne $version) { throw 'Launcher failed' }
   }
-  $info = & $bin @prefix --version | ConvertFrom-Json
+  $info = & $bin @prefix --version --json | ConvertFrom-Json
   if ($info.data.version -ne $version) { throw 'Version mismatch' }
-  $help = & $bin @prefix --help | ConvertFrom-Json
+  $help = & $bin @prefix --help --json | ConvertFrom-Json
   if ($help.status -ne 'ok' -or $help.data.disabled.Count -ne 0) { throw 'Help check failed' }
+  $server = (& $bin @prefix --mcp-config | ConvertFrom-Json).mcpServers.geekworm_mail
+  if ($LASTEXITCODE -or $server.command -ne $bin -or ($server.args -join '|') -ne (($prefix + 'mcp') -join '|')) { throw 'MCP config mismatch' }
   [IO.File]::Move($temp,$archive)
   $hash = (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant()
   Set-Content -LiteralPath "$archive.sha256" -Value "$hash  $([IO.Path]::GetFileName($archive))" -Encoding ascii

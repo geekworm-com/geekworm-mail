@@ -1,10 +1,11 @@
 @echo off
 setlocal
-where.exe node.exe >nul 2>&1
-if errorlevel 1 (
-  echo Node.js x64 required. Install Node.js 24.14.1 or use the standalone package.
+for %%I in (node.exe) do set "MAIL_NODE=%%~$PATH:I"
+if not defined MAIL_NODE (
+  echo Install Windows x64 Node.js 24+ on PATH or use the standalone package. 1>&2
   if "%~1"=="" pause
   exit /b 1
 )
-node.exe "%~dp0geekworm-mail.cjs" %*
+"%MAIL_NODE%" "%~dp0geekworm-mail.cjs" %*
+if errorlevel 1 if "%~1"=="" pause
 exit /b %errorlevel%

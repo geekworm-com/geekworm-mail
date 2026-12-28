@@ -13,13 +13,17 @@ Pick one Windows x64 ZIP under **Assets** on the [Releases page](https://github.
 | ZIP name contains | Requirements | Double-click to start |
 | --- | --- | --- |
 | **standalone** | Includes Node.js 26.15.1. Recommended for most users. | `geekworm-mail.exe` |
-| **lite** | Uses an existing Windows x64 Node.js installation. Tested with 24.14.1. | `geekworm-mail.cmd` |
+| **lite** | Requires Windows x64 Node.js 24 or later. Tested with 24.14.1. | `geekworm-mail.cmd` |
 
-Both editions include the application dependencies and provide the same nine tools. Neither requires npm setup. For Lite, run `node -v` and make sure your AI client can also find Node.js. Both editions use the built-in Windows PowerShell for credential protection.
+Starting with 0.5.0, Lite's `install.exe` checks the Node.js version and architecture on PATH before changing your user PATH. It reports problems and stops without installing Node.js. Lite also checks the runtime at startup.
+
+`--help`, `--version`, `--check`, `--status`, `--register`, `--unregister` and `--uninstall` now print readable text (help in Chinese). Append `--json` in scripts. Mail commands and `--mcp-config` still output JSON.
+
+Both editions include the application dependencies and provide the same nine tools. Neither requires npm setup. For Lite, run `node -v` and make sure your AI client can also find Node.js. Starting with 0.3.1, installation, hidden password entry, credential protection and mail operations run without PowerShell. The embedded helper uses Windows .NET Framework 4.x and current-user DPAPI. Existing credentials remain usable under the same Windows user on the same computer.
 
 ## First launch
 
-1. Verify the ZIP against its SHA-256 checksum. Extract it to a private, writable folder outside shared or synced storage, such as `D:\Geekworm-Mail`.
+1. Verify the ZIP checksum. Extract one edition to a dedicated private folder such as `D:\Geekworm-Mail`. Double-click **`install.exe`** to add that folder to your user PATH. Skip this step for portable use. No administrator rights are required.
 2. Open the adjacent `config.ini` in Notepad. Check both server settings, then enter your email and an app-specific password, then save and close the editor.
 3. Double-click the launcher listed above. Check both IMAP and SMTP login results. The check does not sync mail or send a test message.
 4. Reopen the file and check that the password field is blank. Remove any remaining plaintext immediately if import failed.
@@ -52,6 +56,31 @@ For [Gmail](https://developers.google.com/workspace/gmail/imap/imap-smtp), use i
 
 ## Connect an AI client
 
+### CLI registration (0.4.0 and later)
+
+Open a new Command Prompt after installation. Register either or both clients and restart the affected clients.
+
+```cmd
+geekworm-mail --register codex
+geekworm-mail --register workbuddy
+geekworm-mail --status
+```
+
+Registration updates the current user's `geekworm_mail` entry. Codex uses `%CODEX_HOME%\config.toml` or defaults to `%USERPROFILE%\.codex\config.toml`. WorkBuddy uses `%USERPROFILE%\.workbuddy\mcp.json`. Status reports the version, program location, user PATH membership and configuration state for both clients. It does not test mail login or live connections. Conflicting entries are preserved.
+
+Use `geekworm-mail --unregister codex` or `geekworm-mail --unregister workbuddy` to disconnect one client. To remove the program, close all clients, run `geekworm-mail --uninstall` in the program folder and review the list. Run `geekworm-mail --uninstall --confirmed` to remove matching registrations, the user PATH entry and listed program files. Personal settings, mail, credentials and skills remain. Standalone removal is scheduled after exit. Verify that the listed EXE is gone. If it remains, close the clients and retry.
+
+### Manual configuration
+
+Restart Command Prompt and your AI clients after installation. One installation serves multiple clients. Configure each client separately.
+
+```cmd
+where.exe geekworm-mail
+geekworm-mail --mcp-config
+```
+
+The command prints ready-to-copy `mcpServers` JSON with absolute paths and no credentials. Merge the `geekworm_mail` entry into WorkBuddy's existing servers. For Codex, use the TOML example with the printed `command` and `args`. If you move the folder, remove the old user PATH entry, run the installer again and update each client.
+
 Add a local STDIO server named `geekworm_mail`. Replace the example paths with your actual paths. Each ZIP includes matching Codex and WorkBuddy configuration examples.
 
 | Edition | Command | Arguments in order |
@@ -77,7 +106,7 @@ Use `folder list` to check paths. Preview changes, review targets, then explicit
 
 ## PowerShell examples
 
-Open PowerShell in the extracted folder and select the launcher for your edition.
+After installation you can run `geekworm-mail --check` in Command Prompt. For the optional PowerShell examples below, select the launcher for your edition in the extracted folder.
 
 ```powershell
 $mail = '.\geekworm-mail.exe'  # Standalone
@@ -96,7 +125,7 @@ Both editions use `%LOCALAPPDATA%\Geekworm\Mail` for the current Windows user. T
 
 ## Build from source
 
-Tested on Windows x64 with Node.js 24.14.1, Windows PowerShell, PowerShell 7, and OpenSSL from Git for Windows. Use a clean checkout and keep personal settings out of `build/` and `dist/`.
+Development and packaging use Windows x64, the .NET Framework 4.x C# compiler, Node.js, PowerShell 7 and OpenSSL from Git for Windows. Use a clean checkout and keep personal settings out of `build/` and `dist/`.
 
 ```powershell
 npm ci --ignore-scripts

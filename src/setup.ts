@@ -174,7 +174,7 @@ export async function check(email?: string) {
   return { address: owner.address, imap, smtp, complete: imap === 'OK' && smtp === 'OK' }
 }
 
-const hints: Record<string, string> = {
+export const hints: Record<string, string> = {
   OK: '登录成功',
   INVALID_INI: '请检查 config.ini 格式、邮箱、服务器、端口和加密方式（ssl 或 starttls）。',
   INI_IMPORT_FAILED: '配置导入失败。请检查目录写权限、文件占用及明文是否已清空。',
@@ -184,6 +184,9 @@ const hints: Record<string, string> = {
   INI_SERVER_MISMATCH: '服务器设置已变化，请核对地址后重新填写客户端专用密码。',
   SELECT_ACCOUNT: '请在 config.ini 填写要检查的邮箱。',
   CREDENTIAL_UNAVAILABLE: '无法读取本机凭据，请在 config.ini 重新填写客户端专用密码。',
+  CREDENTIAL_HELPER_FAILED: 'Windows 凭据组件无法运行。请检查 .NET Framework 4.x、本机临时目录权限和应用控制策略。',
+  CREDENTIAL_DECRYPT_FAILED: '凭据解密失败。请确认使用原 Windows 用户和电脑，必要时重新配置专用密码。',
+  CREDENTIAL_SAVE_FAILED: '凭据未保存。请检查当前用户的 DPAPI 和数据目录写入权限。',
   LOGIN_FAILED: '登录失败，请核对邮箱、客户端专用密码及协议权限。',
   TLS_FAILED: 'TLS 连接失败，请核对加密方式、端口、证书和系统时间。',
   TIMEOUT: '连接超时，请检查网络。',
@@ -203,9 +206,9 @@ export async function desktopCheck() {
   } catch (e) {
     const code = e instanceof MailError ? e.message : 'LOCAL_OPERATION_FAILED'
     console.log(hints[code] ?? '请检查邮箱配置和客户端专用密码。错误码：' + code)
-    console.log(
-      '首次使用请填写同目录 config.ini 中的 email 和 password，保存后再双击。请检查是否残留明文。',
-    )
+    if (code === 'CREDENTIAL_HELPER_FAILED' || code === 'CREDENTIAL_SAVE_FAILED')
+      console.log('请立即检查 config.ini 并清空残留的明文密码，排除故障后再试。')
+    else console.log('首次使用请填写同目录 config.ini 中的 email 和 password，保存后再双击。请检查是否残留明文。')
     process.exitCode = 1
   }
   const rl = createInterface({ input: process.stdin, output: process.stdout })

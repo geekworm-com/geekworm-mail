@@ -39,7 +39,11 @@ if (process.argv.includes('--workbuddy')) {
       timeout: 30000,
       stdio: ['ignore', 'pipe', 'ignore'],
     })
-  cli('add', '-s', 'local', 'geekworm_mail', '--', exe, 'mcp')
+  execFileSync(exe, ['--register', 'workbuddy'], opts)
+  // WorkBuddy desktop uses .workbuddy/mcp.json. Its bundled CodeBuddy CLI has its own registry.
+  const wbConfig = JSON.parse(readFileSync(join(home, '.workbuddy', 'mcp.json'), 'utf8'))
+  const server = wbConfig.mcpServers.geekworm_mail
+  cli('add', '-s', 'local', 'geekworm_mail', '--', server.command, ...server.args)
   const direct = cli('list')
   assert.match(direct, /geekworm_mail/)
   console.log(
@@ -58,10 +62,7 @@ if (process.argv.includes('--workbuddy')) {
   console.log('PASS WorkBuddy bundled CLI nine tool discovery')
 }
 if (process.argv.includes('--codex')) {
-  writeFileSync(
-    join(home, 'config.toml'),
-    "[mcp_servers.geekworm_mail]\ncommand = '" + exe + '\'\nargs = ["mcp"]\n',
-  )
+  execFileSync(exe, ['--register', 'codex'], opts)
   const child = spawn('codex.exe', ['app-server'], opts)
   child.stderr.resume()
   const send = (id, method, params) => child.stdin.write(JSON.stringify({ id, method, params }) + '\n')

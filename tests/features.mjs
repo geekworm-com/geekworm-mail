@@ -60,7 +60,7 @@ export async function features({ root, exe, prefix, env, Store, saveSecret, cli,
       },
     ])
     saveSecret(s.account(), Buffer.from('local-only'))
-    const checked = await cli('--check')
+    const checked = await cli('--check', '--json')
     assert.deepEqual(checked.data, { address: email, imap: 'OK', smtp: 'OK', complete: true })
     assert.equal(deliveries.length, 0)
     console.log('PASS login only IMAP and SMTP')
