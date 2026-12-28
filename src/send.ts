@@ -7,6 +7,7 @@ import { createTransport } from 'nodemailer'
 import parse from 'nodemailer/lib/addressparser'
 import { address, Config, MailError } from './model'
 import { dataRoot, dpapi, readSecret } from './local'
+import { special } from './manage'
 import { connection } from './imap'
 import type { Store, Account } from './store'
 declare const VERSION: string
@@ -47,7 +48,7 @@ const draft = z
   })
   .strict()
 export const sendSchema = draft.partial().extend({
-  mode: z.enum(['preview', 'submit']).default('preview'),
+  mode: z.enum(['preview', 'draft', 'submit']).default('preview'),
   previewId: z.string().uuid().optional(),
   confirmed: z.boolean().optional(),
 })
@@ -187,11 +188,8 @@ async function sentCopy(a: Account, id: string) {
     const c = connection(a)
     try {
       await c.connect()
-      const sent = (await c.list()).find(
-        (f) => f.specialUse === '\\Sent' || /^(Sent|Sent Messages|Sent Items|已发送)$/i.test(f.path),
-      )
-      if (!sent) return 'unverified'
-      const box = await c.mailboxOpen(sent.path, { readOnly: true })
+      const sent = special(await c.list(), 'Sent')
+      const box = await c.mailboxOpen(sent, { readOnly: true })
       if (!box.readOnly) return 'unverified'
       const hits = await c.search({ header: { 'message-id': id } }, { uid: true })
       if (!hits) return 'unverified'
@@ -256,7 +254,10 @@ export async function send(s: Store, o: z.output<typeof sendSchema>, keys: strin
   const claim = path + '.submission'
   if (existsSync(claim)) {
     try {
-      return { ...JSON.parse(readFileSync(claim, 'utf8')), replayed: true }
+      const prior = JSON.parse(readFileSync(claim, 'utf8'))
+      if ((prior.mode ?? 'submit') !== mode)
+        return { complete: false, code: 'PREVIEW_ALREADY_USED', replayed: true }
+      return { ...prior, replayed: true }
     } catch {
       return { delivery: 'unknown', complete: false, replayed: true }
     }
@@ -267,6 +268,58 @@ export async function send(s: Store, o: z.output<typeof sendSchema>, keys: strin
     throw new MailError('PREVIEW_EXPIRED')
   const { a, preview: m, hash, files } = compose(s, draft.parse(saved.d), previewId)
   if (hash !== saved.hash) throw new MailError('PREVIEW_CHANGED')
+  const message: import('nodemailer').SendMailOptions = {
+    from: m.from,
+    to: m.to,
+    cc: m.cc,
+    bcc: m.bcc,
+    subject: m.subject,
+    text: m.format === 'html' ? undefined : m.body,
+    html: m.html,
+    messageId: m.messageId,
+    inReplyTo: m.inReplyTo,
+    references: m.references.length ? m.references : undefined,
+    attachments: files.map((f) => ({
+      filename: f.name,
+      content: f.content,
+      cid: f.cid,
+      contentDisposition: f.cid ? 'inline' : 'attachment',
+    })),
+  }
+  if (mode === 'draft') {
+    const c = connection(a)
+    let attempted = false
+    try {
+      await c.connect()
+      const folder = special(await c.list(), 'Drafts')
+      const stream = createTransport({ streamTransport: true, buffer: true, newline: 'windows' })
+      const mime = await stream.sendMail(message)
+      if (!Buffer.isBuffer(mime.message)) throw new MailError('INVALID_MIME')
+      writeFileSync(claim, JSON.stringify({ mode, complete: false, draft: 'unknown' }), {
+        flag: 'wx',
+        flush: true,
+      })
+      attempted = true
+      const appended = await c.append(folder, mime.message, ['\\Draft', '\\Seen'])
+      if (!appended) throw new MailError('DRAFT_UNVERIFIED')
+      const result = {
+        mode,
+        complete: true,
+        draft: 'saved',
+        folder,
+        messageId: m.messageId,
+        uid: appended.uid,
+      }
+      writeFileSync(claim, JSON.stringify(result), { flush: true })
+      rmSync(path, { force: true })
+      return result
+    } catch (e) {
+      if (attempted) return { mode, complete: false, draft: 'unknown' }
+      throw e
+    } finally {
+      c.close()
+    }
+  }
   const transport = smtpTransport(a)
   const recipients = [...m.to, ...m.cc, ...m.bcc]
   const initial = {
@@ -283,24 +336,7 @@ export async function send(s: Store, o: z.output<typeof sendSchema>, keys: strin
   }
   let result: Record<string, unknown> = initial
   try {
-    const info = await transport.sendMail({
-      from: m.from,
-      to: m.to,
-      cc: m.cc,
-      bcc: m.bcc,
-      subject: m.subject,
-      text: m.format === 'html' ? undefined : m.body,
-      html: m.html,
-      messageId: m.messageId,
-      inReplyTo: m.inReplyTo,
-      references: m.references.length ? m.references : undefined,
-      attachments: files.map((f) => ({
-        filename: f.name,
-        content: f.content,
-        cid: f.cid,
-        contentDisposition: f.cid ? 'inline' : 'attachment',
-      })),
-    })
+    const info = await transport.sendMail(message)
     const complete = !info.rejected.length
     result = {
       messageId: m.messageId,

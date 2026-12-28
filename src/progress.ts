@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { MailError } from './model'
 export type Range = { from: string; until: string }
 export type Progress = {
+  hidden?: boolean
   validity: number
   high?: number
   covered: Range[]

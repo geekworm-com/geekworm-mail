@@ -6,7 +6,7 @@ Manage IMAP and SMTP accounts from PowerShell, Codex, or WorkBuddy. The CLI and 
 
 ## Choose a download
 
-Starting with `0.1.0`, both editions use the same three-part version without an RC suffix. Small changes and fixes increment the patch number (`0.1.1`), new features increment the minor number (`0.2.0`), and major releases increment the major number (`1.0.0`).
+Starting with `0.1.0`, both editions use the same three-part version. Small changes and fixes increment the patch number (`0.1.1`), new features increment the minor number (`0.2.0`), and major releases increment the major number (`1.0.0`).
 
 Pick one Windows x64 ZIP under **Assets** on the [Releases page](https://github.com/geekworm-com/geekworm-mail/releases). The automatic source archives require a build.
 
@@ -15,7 +15,7 @@ Pick one Windows x64 ZIP under **Assets** on the [Releases page](https://github.
 | **standalone** | Includes Node.js 26.15.1. Recommended for most users. | `geekworm-mail.exe` |
 | **lite** | Uses an existing Windows x64 Node.js installation. Tested with 24.14.1. | `geekworm-mail.cmd` |
 
-Both editions include the application dependencies and provide the same six tools. Neither requires npm setup. For Lite, run `node -v` and make sure your AI client can also find Node.js. Both editions use the built-in Windows PowerShell for credential protection.
+Both editions include the application dependencies and provide the same nine tools. Neither requires npm setup. For Lite, run `node -v` and make sure your AI client can also find Node.js. Both editions use the built-in Windows PowerShell for credential protection.
 
 ## First launch
 
@@ -67,8 +67,13 @@ Reconnect and ask “Show my sync status” or “Fetch the latest inbox message
 | `mail_get` | `get` | Read bodies, quoted text, and headers |
 | `mail_thread` | `thread` | Follow message references within the selected account |
 | `mail_media` | `media` | Download attachments, inline images, and original EML files |
-| `mail_send` | `send` | Preview, submit with approval, reply, or reply all |
+| `mail_send` | `send` | Preview, save an IMAP draft, submit with approval, reply, or reply all |
 | `mail_sync` | `sync` | Check progress, sync changes, or backfill history |
+| `mail_move` | `move` | Move or restore exact copies |
+| `mail_delete` | `delete` | Move to Trash only |
+| `mail_folder` | `folder` | List, create or rename folders |
+
+Use `folder list` to check paths. Preview changes, review targets, then explicitly confirm once. Moving and restoring require native IMAP MOVE. Use `send --draft <previewId> --confirmed` to save a server draft without sending. See [examples](packaging/USAGE.md).
 
 ## PowerShell examples
 

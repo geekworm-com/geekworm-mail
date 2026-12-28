@@ -6,7 +6,7 @@ Geekworm Mail 让你从命令行、Codex 或 WorkBuddy 处理支持 IMAP 和 SMT
 
 ## 选择下载包
 
-从 `0.1.0` 起，独立版和轻量版共用三段式版本号。小改动或修复递增第三位（`0.1.1`），新增功能递增第二位（`0.2.0`），重大版本升级递增第一位（`1.0.0`）。发布包名不再带 RC 后缀。
+从 `0.1.0` 起，独立版和轻量版共用三段式版本号。小改动或修复递增第三位（`0.1.1`），新增功能递增第二位（`0.2.0`），重大版本升级递增第一位（`1.0.0`）。
 
 在 [Releases](https://github.com/geekworm-com/geekworm-mail/releases) 的 Assets 中选一个 Windows x64 ZIP。GitHub 自动生成的 Source code 需要自行构建。
 
@@ -65,8 +65,13 @@ security = ssl
 | `mail_get` | `get` | 阅读正文、引用和邮件头 |
 | `mail_thread` | `thread` | 按引用关系查看当前账号可见的往来 |
 | `mail_media` | `media` | 下载附件、内嵌图片或原始 EML |
-| `mail_send` | `send` | 预览、授权发送、回复和回复全部 |
+| `mail_send` | `send` | 预览、保存服务器草稿、授权发送、回复和回复全部 |
 | `mail_sync` | `sync` | 查询进度、增量同步、历史补录 |
+| `mail_move` | `move` | 移动或恢复指定副本 |
+| `mail_delete` | `delete` | 移至回收站，禁止永久删除 |
+| `mail_folder` | `folder` | 列出、创建、重命名文件夹 |
+
+先用 `folder list` 查看路径。移动和恢复要求服务器支持 IMAP MOVE。写入前核对预览，确认后执行一次。可用 `send --draft <previewId> --confirmed` 保存服务器草稿，详见[使用示例](packaging/USAGE.md)。
 
 ## 命令行示例
 

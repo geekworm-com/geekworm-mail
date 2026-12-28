@@ -10,7 +10,7 @@
 
 ## P6 候选版记录
 
-[1.0.0-rc.1 验收表](../packaging/ACCEPTANCE.md)记录了本地模拟收件、CLI、SDK 及 Codex app-server 的分项测试。PDF 与 PNG 模拟投递逐字节一致，Codex 可预览指定路径。WorkBuddy 随附 CLI 已发现六项工具。下表仅记录桌面自然语言操作，未将工具层测试计为通过。按本轮范围不执行真实发信。
+[基础功能验收表](../packaging/ACCEPTANCE.md)记录了本地模拟收件、CLI、SDK 及 Codex app-server 的分项测试。PDF 与 PNG 模拟投递逐字节一致，Codex 可预览指定路径。WorkBuddy 随附 CLI 已完成工具发现。下表仅记录桌面自然语言操作，未将工具层测试计为通过。按本轮范围不执行真实发信。
 
 ## 验证记录
 

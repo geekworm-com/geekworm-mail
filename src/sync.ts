@@ -1,3 +1,4 @@
+import { roleOf, selectable } from './manage'
 import { z } from 'zod'
 import type { ImapFlow, ListResponse } from 'imapflow'
 import { address, Config, MailError } from './model'
@@ -23,17 +24,9 @@ export function status(a: Account) {
   return { account: a.address, busy: (lease?.expires ?? 0) > Date.now(), ...summary }
 }
 export function allowed(f: ListResponse, c: Config) {
-  if (
-    [...f.flags].some((flag) => /^\\(noselect|nonexistent)$/i.test(flag)) ||
-    !f.listed ||
-    c.exclude?.includes(f.path)
-  )
-    return false
+  if (!selectable(f) || c.exclude?.includes(f.path)) return false
   if (c.include) return c.include.includes(f.path)
-  if (f.specialUse && /^\\(junk|trash|drafts|spam|all)$/i.test(f.specialUse)) return false
-  return !/^(junk( e-?mail)?|spam|drafts?|trash|deleted (items|messages)|垃圾邮件|垃圾箱|已删除(邮件)?|废纸篓|草稿箱|草稿)$/i.test(
-    f.name,
-  )
+  return !['Junk', 'Trash', 'Drafts', 'Spam', 'All'].includes(roleOf(f) ?? '')
 }
 function issue(e: unknown) {
   if (e instanceof MailError) return e.message
@@ -63,6 +56,7 @@ async function folderSync(
   backfill: boolean,
   budget: { left: number; deadline: number },
   counts: Counts,
+  hidden: boolean,
 ) {
   const box = await client.mailboxOpen(folder, { readOnly: true })
   const validity = Number(box.uidValidity),
@@ -71,6 +65,8 @@ async function folderSync(
     throw new MailError('UNSAFE_MAILBOX')
   const previous = state(store.account(a.address).sync_state).folders[folder]
   const p: Progress = previous?.validity === validity ? previous : { validity, covered: [] }
+  if (hidden) p.hidden = true
+  else delete p.hidden
   const checkpoint = (edit?: () => void) =>
     store.checkpoint(a, token, (s) => {
       edit?.()
@@ -239,8 +235,13 @@ export async function synchronize(store: Store, req: Request, connect = connecti
   try {
     client = connect(a)
     await client.connect()
-    const list = (await client.list()).filter(
-      (f) => allowed(f, cfg) && (!req.folder || req.folder === f.path),
+    const list = (await client.list()).filter((f) =>
+      req.folder
+        ? f.path === req.folder &&
+          selectable(f) &&
+          !cfg.exclude?.includes(f.path) &&
+          (!cfg.include || cfg.include.includes(f.path))
+        : allowed(f, cfg),
     )
     list.sort((x, y) => Number(y.path === 'INBOX') - Number(x.path === 'INBOX'))
     if (!list.length) throw new MailError('NO_MATCHING_FOLDERS')
@@ -255,7 +256,18 @@ export async function synchronize(store: Store, req: Request, connect = connecti
         continue
       }
       try {
-        await folderSync(store, a, token, client, f.path, range, req.mode === 'backfill', budget, counts)
+        await folderSync(
+          store,
+          a,
+          token,
+          client,
+          f.path,
+          range,
+          req.mode === 'backfill',
+          budget,
+          counts,
+          !allowed(f, cfg),
+        )
       } catch (e) {
         errors.push({ folder: f.path, code: issue(e) })
       }

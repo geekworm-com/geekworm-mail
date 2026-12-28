@@ -337,6 +337,7 @@ try {
   assert.equal((await cli('sync', 'status')).data.busy, false)
   assert.equal((await find()).length, 4)
   console.log('PASS offline fallback and lock release')
+  await (await import('./manage.mjs')).management({ root, ca, Store, saveSecret, cli, env, exe, prefix })
 } catch (e) {
   console.error(events.slice(-18))
   throw e

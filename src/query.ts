@@ -40,10 +40,13 @@ export const getSchema = z
     raw: z.boolean().optional(),
     headers: z.boolean().optional(),
     format: z.enum(['text', 'html', 'both']).default('text'),
+    maxChars: z.number().int().min(1).max(200000).default(32000),
+    offset: z.number().int().nonnegative().default(0),
     hideQuotes: z.boolean().optional(),
   })
   .strict()
 export function read(s: Store, opt: z.output<typeof getSchema>) {
+  let remaining = 200000
   function one(ref: string) {
     const m = s.get(ref, opt.account, true)
     const body = String(m.body)
@@ -55,12 +58,22 @@ export function read(s: Store, opt: z.output<typeof getSchema>) {
           )[0]
           .trimEnd()
       : body
+    const lengths: Record<string, { total: number; nextOffset: number | null }> = {}
+    function pageText(key: string, value: string) {
+      const chars = Array.from(value)
+      const end = Math.min(chars.length, opt.offset + Math.min(remaining, opt.maxChars))
+      remaining -= Math.max(0, end - opt.offset)
+      lengths[key] = { total: chars.length, nextOffset: end < chars.length ? end : null }
+      return chars.slice(opt.offset, end).join('')
+    }
     return {
       ...m,
-      body: !opt.raw && opt.format === 'html' ? undefined : visible,
+      body: !opt.raw && opt.format === 'html' ? undefined : pageText('body', visible),
       quotesHidden: visible !== body,
       headers: opt.raw || opt.headers ? m.headers : undefined,
-      html: opt.raw || opt.format !== 'text' ? m.html : undefined,
+      html: opt.raw || opt.format !== 'text' ? pageText('html', String(m.html)) : undefined,
+      lengths,
+      truncated: Object.values(lengths).some((x) => x.nextOffset !== null),
     }
   }
   if (!!opt.ref === !!opt.refs) throw new MailError('INVALID_INPUT')
@@ -164,6 +177,11 @@ export function search(s: Store, o: z.output<typeof searchSchema>, ok = true) {
   const p = snapshot(s, a, o, ok)
   const params: (string | number)[] = [a.id, p.max, a.sync_state]
   const where = [current]
+  const progress = state(a.sync_state).folders
+  if (!o.folder && !o.includeDeleted)
+    where.push(
+      "NOT EXISTS(SELECT 1 FROM json_each(?, '$.folders') h WHERE h.key=messages.folder AND json_extract(h.value,'$.hidden')=1)",
+    )
   const { from, until } = interval(o)
   const words = [o.query?.trim() || '', ...(o.keywords ?? [])].filter(Boolean)
   const scope = JSON.stringify(o.folder ?? null)
@@ -179,6 +197,7 @@ export function search(s: Store, o: z.output<typeof searchSchema>, ok = true) {
     o.unread === undefined &&
     o.flagged === undefined &&
     o.hasAttachment === undefined
+  if (!o.folder && !o.includeDeleted) params.push(a.sync_state)
   const boundary = track ? JSON.parse(a.list_state)[scope] : undefined
   if (boundary) {
     for (const [folder, b] of Object.entries(
@@ -258,8 +277,9 @@ export function search(s: Store, o: z.output<typeof searchSchema>, ok = true) {
   const info = paginate(p, o.limit, rows)
   const get = s.db.prepare('SELECT ' + fields + ' FROM messages WHERE id=?')
   const items = rows.slice(p.offset, p.offset + o.limit).map((r) => summary(a, get.get(r.id) as Row))
-  const progress = state(a.sync_state).folders
-  const folders = o.folder ? [o.folder] : Object.keys(progress)
+  const folders = o.folder
+    ? [o.folder]
+    : Object.keys(progress).filter((f) => o.includeDeleted || !progress[f].hidden)
   const gaps = folders.flatMap((folder) => {
     const f = progress[folder]
     if (!f?.covered.length) return [{ folder, from: o.from, until: o.until }]
@@ -307,6 +327,7 @@ export function search(s: Store, o: z.output<typeof searchSchema>, ok = true) {
     items,
     ...info,
     indexRebuilt,
+    flaggedCount: rows.filter((x) => x.flagged).length,
     unreadCount: rows.filter((x) => !x.seen).length,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     range: {

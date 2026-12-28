@@ -124,3 +124,28 @@ CLI 用 `send --json draft.json` 只预览。MCP 用 mail_send，默认 mode 为
 - `search CRC --account a@example.invalid` 按账号查询缓存，默认每页返回 50 条。`get <ref>` 读取一条副本，引用本身指定账号。多个账号无默认时须明确查询账号。命令参数中不可包含密码。
 - AI 客户端按[安装指南](INSTALL.md)选择对应启动方式。对应 mail_search 输入 query 和可选 account，mail_get 输入 ref 和可选 account。业务成功为 status=ok 和 data，错误为 status=error 和 code。CLI 业务错误退出码 1。部分结果标为 partial，退出码 1，检查明细后再决定后续操作。
 
+
+## 邮件与文件夹管理
+
+先用 `folder list` 或 `mail_folder` 的 `action=list` 读取服务器实际路径。以下每组写入操作先预览，核对账号、目标、邮件数量和具体邮件后，将 ID 换成本次预览编号再确认。不要整段运行。
+
+```text
+folder create --destination "After Sales"
+folder --submit ID --confirmed
+
+folder rename --source "After Sales" --destination Support
+folder --submit ID --confirmed
+
+move REF1 REF2 --destination Support
+move --submit ID --confirmed
+
+delete REF1 REF2
+delete --submit ID --confirmed
+```
+
+- MCP 用 `mail_folder` 的 action、source、destination 或 `mail_move` 的 refs、destination 和 `mail_delete` 的 refs。确认时对同一工具只传 `mode=submit`、`confirmed=true` 和 previewId。管理预览有效期 15 分钟，仅能执行一次。
+- 每批 1 至 50 封同账号邮件。成功后使用 results 中的 newRef。删除仅移到回收站。恢复时用新引用执行 move，指定 INBOX 或其他目标。可以用 `search --latest --folder Trash` 显式查询回收站，将 Trash 换成实际路径。默认检索隐藏回收站，账号的显式包含和排除规则仍有效。
+- 文件夹仅支持已有父路径下的创建和普通叶子目录改名。系统目录、存在子目录或被同步配置直接引用的目录不可重命名。不能删除文件夹。
+- 若缺少 MOVE 则停止。服务器未返回 COPYUID、连接中断或本地提交异常时，先检查源和目标目录，再决定如何继续。批量操作可能部分完成，勿重试整批。
+- 保存草稿使用 `send --draft ID --confirmed` 或 `mail_send` 的 `mode=draft`、previewId、confirmed=true。先按发信流程生成并核对预览。草稿只写入 IMAP 草稿箱，不调用 SMTP。保存后，原预览不能再提交发信。需要发信时重新预览。
+- `get REF --max-chars 32000 --offset 0` 对应 mail_get 的 maxChars、offset。文本、HTML 分别返回 lengths 和 nextOffset。默认每段 32000 字符，整批最多 200000 字符，truncated 为真时单独续读对应格式。搜索返回匹配总数、未读数和星标数，均以本机缓存范围为准。
