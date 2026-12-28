@@ -1,0 +1,3 @@
+[mcp_servers.geekworm_mail]
+command = 'D:\Geekworm-Mail\geekworm-mail.exe'
+args = ["mcp"]

@@ -1,0 +1,121 @@
+# Geekworm Mail 使用手册
+
+首次使用请先按[安装指南](INSTALL.md)配置邮箱。日常使用只需打开已接入的 AI 客户端。启动客户端不会主动同步邮件。
+
+## 常用说法
+
+| 可以直接告诉 AI | 对应工具 |
+| --- | --- |
+| 拉一下收件箱的新邮件，按时间倒序列出 | `mail_search`，开启 latest |
+| 只在已缓存的邮件中搜索 X1017 和 CRC | `mail_search` |
+| 展开第 2 封邮件，包含引用 | `mail_get` |
+| 查一下这封邮件的往来记录，看是否有人回复 | `mail_thread`，只能看到当前账号可见的记录 |
+| 把这封邮件的 PDF 保存到指定目录 | `mail_media` |
+| 拟一份英文回复，加上我的签名，先预览，不发送 | `mail_send`，预览模式 |
+| 查看同步进度和已覆盖的时间范围 | `mail_sync`，状态模式 |
+
+签名由 AI 在拟稿时合并，程序按预览内容发送。预览时检查实际收件人、抄送、附件和签名。提交结果未知时先核实，避免重复发信。
+
+## PowerShell 命令
+
+在解压目录打开 PowerShell，先设置程序路径。示例中的邮箱、日期、目录及 REF1 等占位符请换成实际值。
+
+```powershell
+$mail = if (Test-Path .\geekworm-mail.exe) { '.\geekworm-mail.exe' } else { '.\geekworm-mail.cmd' }
+& $mail --help
+& $mail --check
+```
+
+## 按需同步
+
+配置账号并在本机设置凭据后，可用以下 PowerShell 命令。多账号时可追加 `--account a@example.invalid`。首次试用建议先限定 INBOX。
+
+```powershell
+& $mail sync status
+& $mail sync incremental --folder INBOX --limit 20
+& $mail search --latest
+& $mail search CRC --include-deleted
+& $mail sync backfill --from 2025-01-01 --until 2025-02-01
+```
+
+- `sync` 默认仅查本地状态。普通搜索和 `get` 也不联网。`get <ref> --raw` 额外返回缓存的邮件头和 HTML。MCP 对应 mail_sync 的 mode、folder、limit、from、until，mail_search 的 latest、folder、includeDeleted 和 mail_get 的 raw。
+- 首次增量默认最近 365 天（historyDays 可调），默认跳过垃圾邮件、废纸篓、草稿和 All 特殊文件夹。补录按 IMAP 收件日期，含 from，不含 until。补录不会推进增量 UID。只读取正文和附件信息，不批量下载附件或 EML。
+- 单次默认处理 50 封待下载邮件，可设 1～500，时间预算约 60 秒。若达到上限，重复相同命令继续。部分完成时 CLI 返回非零退出码，查看 data.errors、文件夹 pending 和 gaps。已入库正文可以继续查询。查询缓存成功不代表覆盖了整个邮箱，实际范围见 sync status 的 covered。
+- 同账号同时只允许一个同步任务，异常退出后锁最长约 180 秒失效。每次扫描文件夹的 UID 并分批核对缓存标记，缺失 UID 再次确认后才标记删除。旧 UIDVALIDITY 引用保留并标注 stale。默认保留删除记录，配置 deletedRetentionDays 为正整数后，仅在整个账号增量成功后清理到期本地记录，不删除共享附件文件。
+
+## 搜索、阅读和会话
+
+结果中的 ref 对应固定邮件副本，选择清单第几封时请使用该行的 ref。
+
+```powershell
+& $mail search X1017 CRC --match all --folder INBOX --limit 20
+& $mail search TB-20719 --field subject --from 2026-01-01 --until 2027-01-01
+& $mail search --reply-to buyer@example.invalid --unread --has-attachment
+& $mail search --latest --folder INBOX
+& $mail get REF1 REF2 --hide-quotes --headers
+& $mail thread REF1 --limit 20
+```
+
+- MCP 对应 mail_search、mail_get 和 mail_thread。CLI 参数名在 MCP 中改用小驼峰，如 replyTo、hasAttachment、includeDeleted。单关键词用 query，多个用 keywords 数组，match 可选 all 或 any，field 可选 subject、body 或 both。sender 查 From，recipient 查 To 和 Cc，replyTo 查回复地址，缺失时查发件人。flagged 查星标。日期按本机时区，支持带偏移量的时间，区间含起点不含终点。
+- total 是本地命中数，count 是本页条数，默认 50、最多 200。带回相同筛选和 nextCursor（CLI 用 --cursor，MCP 用 cursor），中途新增的邮件留到下一轮。若收到 RESULT_CHANGED_REFRESH，说明状态或记录已变，请从第一页重查。查看 gaps、coverageKnown 和同步状态确认本地覆盖范围，必要时按缺口补录。索引表缺失时，全文查询可从本地正文重建。
+- 仅 --latest 触发新信同步。无其他筛选的完整最新清单按账号和文件夹范围记住查看进度，翻到最后一页才推进。普通搜索、手动同步和补录均不推进。查看全部缓存时去掉 --latest。
+- get 用 ref 或 refs 数组，一批最多 50 封。format 可选 text、html 或 both。hideQuotes 仅在纯文本中尝试折叠常见引用，去掉后查看完整原文。headers 附原始邮件头。批量操作逐项返回结果。
+- thread 用 ref，按时间列出当前账号可见的引用链及各副本。unresolved 标记缺失或存在歧义的标识。相同主题不自动合并。未找到回复只能说明当前可见范围内没有证据。
+
+## 附件与原件
+
+```powershell
+& $mail media REF1 --part 2 --dir "D:\邮件 导出"
+& $mail media REF1 --part eml
+```
+
+mail_media 输入 ref 和字符串 part，从 get 的 attachments 中按名称或 cid 选择 part。eml 取原始邮件字节。省略 dir 时仅返回缓存路径。导出目录必须已存在且为绝对路径，同名文件会返回 FILE_EXISTS。普通附件按解码内容的 SHA-256 共享缓存。原件按副本分别保存。已删除且没有缓存的原件返回 ORIGINAL_UNAVAILABLE。
+
+## 预览与发送
+
+CLI 用 `send --json draft.json` 只预览。MCP 用 mail_send，默认 mode 为 preview。以下是 UTF-8 草稿示例，地址和路径需替换为本次实际选择的值。
+
+```json
+{
+  "action": "new",
+  "account": "a@example.invalid",
+  "to": ["buyer@example.invalid"],
+  "cc": [],
+  "subject": "Product information",
+  "format": "markdown",
+  "body": "Please see the attached guide.",
+  "attachments": [{"path":"D:\\邮件 导出\\guide.pdf"}]
+}
+```
+
+- action 选 reply 或 replyAll 时提供原信 ref，默认采用原信账号和 Reply-To，缺失时回退到 From。多目标或异常目标需明确给出 to。回复全部排除本人及 aliases。显式的 cc 数组替代默认抄送，空数组取消抄送。bcc 只接受本次指定的地址。
+- format 支持 text、markdown 和 html。body 和 bodyFile 二选一。文件均需绝对路径，包括已缓存附件。可用 name 指定原名。内嵌图在附件上设置 cid，正文引用对应的 cid:值。预览与提交均读取本地文件，确认期间不要修改或移动文件。
+- 核对发件账号、收件范围、主题、最终正文、附件和警告。**仅在用户明确批准这份预览后**才可执行 `send --submit PREVIEW_ID --confirmed`。MCP 提交只传 mode=submit、previewId 和 confirmed=true。调用方负责取得用户授权，预览编号本身不能证明授权。预览由当前 Windows 用户 DPAPI 保护，有效期 30 分钟。内容变动、过期或升级后必须重新预览。
+- 发送结果中的 `smtpCode` 和 `smtpResponse` 来自服务器回执，响应文本最多保留 512 个字符。认证失败只报告可用的状态码。部分接受时，顶层状态码对应正文提交，`rejectedDetails` 列出被拒地址及各自的回执。未收到最终回执时不推测成功码。
+- delivery 为 accepted 表示 SMTP 接受，最终送达情况未知。partial 要逐项核对 accepted 和 rejected。unknown 表示结果未知，不得自动重发。相同预览跨进程只提交一次。sentCopy 独立报告副本核验结果，未找到副本时不会自动补发或追加。提交记录保存在用户数据目录 tmp 中，含投递状态和地址，请勿手动删除防重记录。
+
+## 多账号和高级配置
+
+常规设置见[安装指南](INSTALL.md)。高级用户可以保留空白 INI，在解压目录创建只含账号设置的 accounts.json。保存下方示例并替换为真实邮箱后，在同一个 PowerShell 窗口运行以下命令。隐藏提示出现后输入专用密码，按 Enter 保存。不要将密码写进 JSON。
+
+```powershell
+& $mail --configure .\accounts.json
+& $mail --accounts
+& $mail --credential a@example.invalid set
+```
+
+以下操作供本机使用，不注册额外 MCP 工具。配置文件采用 UTF-8 JSON 数组，例如：
+
+```json
+[
+  {"address":"a@example.invalid","name":"甲","default":true},
+  {"address":"b@example.invalid","name":"乙","historyDays":365,"cc":[]}
+]
+```
+
+- `geekworm-mail.exe --configure accounts.json` 校验并替换整份启用列表，至少保留一项。可选 imap、smtp 各含 host、port，默认腾讯企业邮箱 993、465。include、exclude 为文件夹名数组。配置禁止包含密码。include 指定允许同步的文件夹，exclude 优先排除。cc 为默认抄送，aliases 为本人别名。
+- `--accounts` 查看已启用配置。未列入新配置的账号停用，保留历史缓存和加密凭据，按原地址恢复后原引用可用。如需清除密码，请在停用前执行清除。
+- `--credential a@example.invalid set` 仅在本机交互终端隐藏录入客户端专用密码，Esc 取消。`--credential a@example.invalid clear` 清除。修改收发服务器或端口后须重新设置凭据。
+- `search CRC --account a@example.invalid` 按账号查询缓存，默认每页返回 50 条。`get <ref>` 读取一条副本，引用本身指定账号。多个账号无默认时须明确查询账号。命令参数中不可包含密码。
+- AI 客户端按[安装指南](INSTALL.md)选择对应启动方式。对应 mail_search 输入 query 和可选 account，mail_get 输入 ref 和可选 account。业务成功为 status=ok 和 data，错误为 status=error 和 code。CLI 业务错误退出码 1。部分结果标为 partial，退出码 1，检查明细后再决定后续操作。
+

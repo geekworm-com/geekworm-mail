@@ -1,0 +1,283 @@
+import { pdf as makePDF, png } from './samples.mjs'
+import assert from 'node:assert/strict'
+import { join } from 'node:path'
+import { createServer } from 'node:tls'
+import { once } from 'node:events'
+import { createInterface } from 'node:readline'
+import { readFileSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { simpleParser } from 'mailparser'
+export async function features({ root, exe, prefix, env, Store, saveSecret, cli, email, account, ca }) {
+  const docs = join(root, '附件 测试')
+  mkdirSync(docs)
+  const smtp = createServer(
+    { key: readFileSync(join(root, 'key.pem')), cert: readFileSync(ca) },
+    (socket) => {
+      socket.on('error', () => {})
+      const out = (line) => socket.write(line + '\r\n')
+      out('220 local')
+      let body = null
+      createInterface({ input: socket, crlfDelay: Infinity }).on('line', (line) => {
+        if (body !== null) {
+          if (line !== '.') {
+            body.push(line)
+            return
+          }
+          deliveries.push(body.join('\r\n'))
+          body = null
+          if (drop) return socket.destroy()
+          return out(finalReply)
+        }
+        if (line.startsWith('EHLO')) return out('250-local\r\n250 AUTH PLAIN')
+        if (line.startsWith('AUTH')) return out('235 authenticated')
+        if (line.startsWith('RCPT') && line.includes('reject@')) return out('550 refused')
+        if (line === 'DATA') {
+          body = []
+          return out('354 send')
+        }
+        if (line === 'QUIT') return socket.end('221 bye\r\n')
+        out('250 ok')
+      })
+    },
+  )
+  let drop = false
+  let finalReply = '250 queued'
+  const deliveries = []
+  smtp.listen(0, '127.0.0.1')
+  await once(smtp, 'listening')
+  const client = new Client({ name: 'feature-test', version: '1' })
+  const call = async (name, args) =>
+    JSON.parse((await client.callTool({ name: 'mail_' + name, arguments: args })).content[0].text)
+  const s = new Store()
+  try {
+    await client.connect(new StdioClientTransport({ command: exe, args: [...prefix, 'mcp'], env, cwd: root }))
+    s.configure([
+      {
+        ...account,
+        smtp: { host: '127.0.0.1', port: smtp.address().port },
+        aliases: ['alias@example.invalid'],
+      },
+    ])
+    saveSecret(s.account(), Buffer.from('local-only'))
+    const checked = await cli('--check')
+    assert.deepEqual(checked.data, { address: email, imap: 'OK', smtp: 'OK', complete: true })
+    assert.equal(deliveries.length, 0)
+    console.log('PASS login only IMAP and SMTP')
+    const m = {
+      folder: 'Cases',
+      uidValidity: 900,
+      receivedAt: '2026-02-10T03:00:00Z',
+      from: 'robot@example.invalid',
+      replyTo: 'Buyer <buyer@example.invalid>',
+      to: email + ', alias@example.invalid',
+      cc: 'team@example.invalid',
+      subject: 'X1202 TB-20719',
+      body: '新信 QRS\nOn Sun, Bob wrote:\n> X1017',
+      html: '<p>Test</p>',
+      headers: 'Reply-To: buyer@example.invalid',
+      flagged: true,
+    }
+    const put = (uid, extra = {}) =>
+      s.ingest(email, { ...m, uid, messageId: '<case' + uid + '@example.invalid>', ...extra })
+    const ref = put(1, {
+      attachments: [{ part: '2', name: '../../bad?.png', cid: 'image', mime: 'image/png', size: 8 }],
+    })
+    const second = put(2, {
+      folder: 'Sent',
+      uidValidity: 80,
+      from: email,
+      inReplyTo: '<case1@example.invalid>',
+      receivedAt: '2026-02-11T03:00:00Z',
+    })
+    const third = put(3, {
+      from: 'team@example.invalid',
+      references: '<case1@example.invalid> <case2@example.invalid> <missing@example.invalid>',
+    })
+    put(4)
+    const query = await cli(
+      'search',
+      'X1202',
+      'QRS',
+      '--from',
+      '2026-02-10',
+      '--until',
+      '2026-02-12',
+      '--sender',
+      'robot',
+      '--reply-to',
+      'buyer',
+      '--recipient',
+      'team',
+      '--flagged',
+      '--unread',
+      '--has-attachment',
+    )
+    assert.equal(query.data.total, 1)
+    assert.equal(query.data.items[0].ref, ref)
+    assert.equal((await cli('search', '新信', '--field', 'subject')).data.total, 0)
+    assert.equal((await cli('search', 'TB-20719', '--field', 'subject')).data.total, 4)
+    const first = (await cli('search', '新信', '--folder', 'Cases', '--limit', '2')).data
+    put(5)
+    const more = (
+      await call('search', { query: '新信', folder: 'Cases', limit: 2, cursor: first.nextCursor })
+    ).data
+    assert.equal(more.count, 1)
+    assert.equal(new Set([...first.items, ...more.items].map((x) => x.ref)).size, 3)
+    assert.equal((await cli('search', 'other', '--cursor', first.nextCursor)).code, 'INVALID_CURSOR')
+    const batch = await cli('get', ref, 'bad', second, '--hide-quotes', '--format', 'both', '--headers')
+    assert.equal(batch.status, 'partial')
+    assert.equal(batch.data.items[0].data.body, '新信 QRS')
+    assert.equal(batch.data.items[0].data.html, m.html)
+    assert.equal(batch.data.items[2].status, 'ok')
+    s.db.exec('DROP TABLE search_index')
+    const restored = await cli('search', 'X1202')
+    assert.equal(restored.data.indexRebuilt, true)
+    assert.equal(restored.data.total, 5)
+    const thread = await call('thread', { ref })
+    assert.deepEqual(
+      thread.data.items.map((x) => x.ref),
+      [ref, third, second],
+    )
+    assert.equal(thread.data.unresolved[0].reason, 'missing')
+    const duplicate = put(6, { messageId: '<case1@example.invalid>', body: 'unrelated' })
+    const isolated = await cli('thread', duplicate)
+    assert.equal(isolated.data.total, 1)
+    assert.equal(isolated.data.unresolved[0].reason, 'ambiguous')
+    console.log('PASS P3 filters, cursor snapshot, batch read, quoted text, missing and ambiguous links')
+
+    const original = (await cli('search', '--folder', 'INBOX')).data.items[0].ref
+    const pdf = await cli('media', original, '--part', '2', '--dir', docs)
+    assert.equal(pdf.status, 'ok', JSON.stringify(pdf))
+    assert.equal(readFileSync(pdf.data.path).toString(), 'hello')
+    assert.equal((await cli('media', original, '--part', '2', '--dir', docs)).code, 'FILE_EXISTS')
+    const cached = await call('media', { ref: original, part: '2' })
+    assert(cached.data.cached)
+    unlinkSync(cached.data.path)
+    assert.equal((await cli('media', original, '--part', '2')).data.cached, false)
+    const different = (await cli('search', '--folder', 'INBOX')).data.items[2].ref
+    const diff = await cli('media', different, '--part', '2')
+    assert.equal(diff.data.name, pdf.data.name)
+    assert.notEqual(diff.data.sha256, pdf.data.sha256)
+    const eml = await cli('media', original, '--part', 'eml')
+    assert.equal(eml.status, 'ok', JSON.stringify(eml))
+    assert.equal(readFileSync(eml.data.path).toString(), 'Subject: Sample\r\n\r\nhello')
+    const image = await cli('media', ref, '--part', '2', '--dir', docs)
+    assert.equal(image.code, 'STALE_REF')
+    const mock = (await cli('search', '--folder', 'INBOX')).data.items[1].ref
+    s.db
+      .prepare(
+        "update attachments set name='../../bad?.png',mime='image/png',cid='image' where message_row=(select id from messages where record_id=?)",
+      )
+      .run(mock.split('/')[2])
+    const img = (await cli('media', mock, '--part', '2', '--dir', docs)).data
+    assert.equal(img.cid, 'image')
+    assert.equal(img.sha256, pdf.data.sha256)
+    assert.equal(img.path, join(docs, '.._.._bad_.png'))
+    console.log('PASS P4 binary decoding, attachment cache, lost file, name safety, EML and CID')
+
+    const multi = put(8, { replyTo: 'a@example.invalid, b@example.invalid' })
+    assert.equal(
+      (await call('send', { action: 'reply', ref: multi, body: 'test' })).code,
+      'EXPLICIT_TO_REQUIRED',
+    )
+    const noId = put(9, { messageId: '', headers: '', replyTo: '' })
+    const fallback = await call('send', { action: 'reply', ref: noId, body: 'test' })
+    assert.deepEqual(fallback.data.to, [m.from])
+    assert.equal(fallback.data.inReplyTo, undefined)
+    const json = join(root, 'draft.json')
+    const draft = {
+      action: 'replyAll',
+      ref,
+      format: 'markdown',
+      body: '**Hello** ![picture](cid:pic)',
+      attachments: [{ path: img.path, cid: 'pic' }, { path: pdf.data.path }],
+      bcc: ['hidden@example.invalid'],
+    }
+    writeFileSync(json, JSON.stringify(draft))
+    const preview = await cli('send', '--json', json)
+    assert.equal(preview.status, 'ok', JSON.stringify(preview))
+    const p = preview.data
+    assert.deepEqual(p.to, ['buyer@example.invalid'])
+    assert.deepEqual(p.cc, ['team@example.invalid'])
+    assert(p.html.includes('<strong>'))
+    assert.equal(p.inReplyTo, '<case1@example.invalid>')
+    assert.equal(deliveries.length, 0)
+    const confirm = (id) => ({ mode: 'submit', confirmed: true, previewId: id })
+    const submit = (id) => cli('send', '--submit', id, '--confirmed')
+    assert.equal((await cli('send', '--submit', p.previewId)).code, 'EXPLICIT_CONFIRMATION_REQUIRED')
+    writeFileSync(img.path, 'changed')
+    assert.equal((await submit(p.previewId)).code, 'PREVIEW_CHANGED')
+    assert.equal(deliveries.length, 0)
+    const ready = (await call('send', draft)).data
+    const results = await Promise.all([submit(ready.previewId), call('send', confirm(ready.previewId))])
+    assert(
+      results.some((x) => x.data?.delivery === 'accepted'),
+      JSON.stringify(results),
+    )
+    assert.equal(deliveries.length, 1)
+    const parsed = await simpleParser(deliveries[0])
+    assert.equal(parsed.bcc, undefined)
+    assert.equal(parsed.inReplyTo, p.inReplyTo)
+    assert.equal(parsed.attachments.length, 2)
+    assert.equal(parsed.attachments[0].content.toString(), 'changed')
+    const replay = (await submit(ready.previewId)).data
+    assert.equal(replay.replayed, true)
+    assert.equal(replay.smtpCode, 250)
+    assert.equal(replay.smtpResponse, '250 queued')
+    const sendTo = async (to) => {
+      const pv = await call('send', { to, subject: 'test', body: 'sample' })
+      return call('send', confirm(pv.data.previewId))
+    }
+    const rejected = (await sendTo(['reject@example.invalid'])).data
+    assert.equal(rejected.delivery, 'rejected')
+    assert.equal(rejected.smtpCode, 550)
+    const partial = (await sendTo(['reject@example.invalid', 'good@example.invalid'])).data
+    assert.equal(partial.delivery, 'partial')
+    assert.equal(partial.smtpCode, 250)
+    assert.deepEqual(partial.rejectedDetails, [
+      { recipient: 'reject@example.invalid', smtpCode: 550, smtpResponse: '550 refused' },
+    ])
+    const localPDF = join(docs, '中文 说明.pdf'),
+      localImage = join(docs, '测试截图.png')
+    const bytes = makePDF()
+    const sample = {
+      to: ['sample@example.invalid'],
+      subject: 'Attachment',
+      format: 'html',
+      body: '<img src="cid:screen">',
+      attachments: [{ path: localPDF }, { path: localImage, cid: 'screen' }],
+    }
+    assert.equal((await call('send', sample)).code, 'FILE_UNREADABLE')
+    writeFileSync(localPDF, bytes)
+    writeFileSync(localImage, png)
+    writeFileSync(json, JSON.stringify(sample))
+    const view = await cli('send', '--json', json)
+    assert.equal(view.data.mode, 'preview')
+    assert.equal((await call('send', confirm(view.data.previewId))).data.delivery, 'accepted')
+    const data = await simpleParser(deliveries.at(-1))
+    assert.deepEqual(data.attachments.find((x) => x.filename === '中文 说明.pdf').content, bytes)
+    assert.deepEqual(data.attachments.find((x) => x.cid === 'screen').content, png)
+    console.log('PASS mock delivery PDF / PNG exact bytes, Chinese filenames and missing file refusal')
+    finalReply = '451 4.3.0 unavailable'
+    const refused = (await sendTo(['good@example.invalid'])).data
+    assert.equal(refused.delivery, 'rejected')
+    assert.equal(refused.smtpCode, 451)
+    assert.equal(refused.smtpResponse, finalReply)
+    drop = true
+    const last = (await call('send', { to: ['good@example.invalid'], subject: 'drop', body: 'test' }))
+      .data
+    const unknown = (await submit(last.previewId)).data
+    assert.equal(unknown.delivery, 'unknown')
+    assert.equal(unknown.smtpCode, undefined)
+    assert.equal((await submit(last.previewId)).data.replayed, true)
+    assert.equal(deliveries.length, 5)
+    console.log(
+      'PASS P5 TLS SMTP, preview binding, dual submission, partial rejection, refusal, unknown and no retry',
+    )
+  } finally {
+    s.close()
+    await client.close()
+    smtp.close()
+  }
+}

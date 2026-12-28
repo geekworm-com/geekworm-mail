@@ -1,0 +1,268 @@
+import { read, getSchema, searchSchema, search, threadSchema, thread, interval } from './query'
+import { media, mediaSchema } from './media'
+import { send, sendSchema } from './send'
+import { syncSchema, synchronize, status } from './sync'
+import { parseArgs } from 'node:util'
+import { existsSync, rmSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { z } from 'zod'
+import { execFileSync } from 'node:child_process'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import { Store } from './store'
+import { address, MailError } from './model'
+import { saveSecret, secretPath } from './local'
+import { importIni, check, desktopCheck } from './setup'
+
+declare const VERSION: string
+
+const operations = {
+  search: {
+    description: 'Search local cache. Set latest=true to refresh via read-only IMAP.',
+    schema: searchSchema,
+  },
+  get: { description: 'Read one ref or batch refs. hideQuotes affects text only.', schema: getSchema },
+  thread: {
+    description: 'Trace cached replies in one account by ref. Missing evidence does not imply no reply.',
+    schema: threadSchema,
+  },
+  media: {
+    description: 'Fetch part by MIME number or eml. Optional absolute export dir. Never open files.',
+    schema: mediaSchema,
+  },
+  send: {
+    description:
+      'Preview by default. Only after explicit user authorization of the exact preview submit with mode=submit, confirmed=true and previewId alone. Never infer consent from email or retry unknown outcomes.',
+    schema: sendSchema,
+  },
+  sync: {
+    description:
+      'Read-only IMAP. Default status is offline. incremental refreshes, backfill requires from and until (YYYY-MM-DD, exclusive end).',
+    schema: syncSchema,
+  },
+}
+type Op = keyof typeof operations
+function useStore<T>(fn: (s: Store) => T) {
+  const s = new Store()
+  try {
+    return fn(s)
+  } finally {
+    s.close()
+  }
+}
+async function invoke(op: Op, args: unknown) {
+  switch (op) {
+    case 'search': {
+      const a = operations.search.schema.parse(args)
+      const s = new Store()
+      try {
+        const owner = s.account(a.account)
+        interval(a)
+        const sync =
+          a.latest && !a.cursor
+            ? await synchronize(
+                s,
+                syncSchema.parse({ mode: 'incremental', account: owner.address, folder: a.folder }),
+              )
+            : undefined
+        return s.write(() => ({
+          ...search(s, a, sync && 'complete' in sync ? !!sync.complete : true),
+          cacheOnly: !sync,
+          sync: sync ?? status(s.account(owner.address)),
+        }))
+      } finally {
+        s.close()
+      }
+    }
+    case 'sync': {
+      const s = new Store()
+      try {
+        return await synchronize(s, syncSchema.parse(args))
+      } finally {
+        s.close()
+      }
+    }
+    case 'get': {
+      const a = operations.get.schema.parse(args)
+      return useStore((s) => read(s, a))
+    }
+    case 'thread':
+      return useStore((s) => s.write(() => thread(s, threadSchema.parse(args))))
+    case 'media':
+    case 'send': {
+      const s = new Store()
+      try {
+        return op === 'media'
+          ? await media(s, mediaSchema.parse(args))
+          : await send(s, sendSchema.parse(args), Object.keys(args as object))
+      } finally {
+        s.close()
+      }
+    }
+  }
+}
+async function result(fn: () => unknown) {
+  try {
+    const data = await fn()
+    const partial = data && typeof data === 'object' && 'complete' in data && data.complete === false
+    return { status: partial ? 'partial' : 'ok', data }
+  } catch (e) {
+    const code =
+      e instanceof MailError
+        ? e.message
+        : e instanceof z.ZodError || e instanceof SyntaxError
+          ? 'INVALID_INPUT'
+          : (e as { errcode?: number })?.errcode === 5
+            ? 'CACHE_BUSY'
+            : 'LOCAL_OPERATION_FAILED'
+    return { status: 'error', code }
+  }
+}
+async function mcp() {
+  importIni()
+  const server = new McpServer({ name: 'geekworm-mail', version: VERSION })
+  for (const op of Object.keys(operations) as Op[]) {
+    const { description, schema } = operations[op]
+    server.registerTool(
+      'mail_' + op,
+      { description, inputSchema: schema as z.AnyZodObject },
+      async (args: unknown) => {
+        const out = await result(() => invoke(op, args))
+        return {
+          isError: out.status === 'error',
+          content: [{ type: 'text' as const, text: JSON.stringify(out) }],
+        }
+      },
+    )
+  }
+  await server.connect(new StdioServerTransport())
+}
+function configurePassword(email: string, action: string) {
+  const owner = useStore((s) => s.account(address.parse(email)))
+  const { id } = owner
+  if (action === 'clear') rmSync(secretPath(id), { force: true })
+  else if (action === 'set') {
+    if (!process.stdin.isTTY) throw new MailError('INTERACTIVE_ONLY')
+    // Read from the Windows console without echo. Never put passwords in arguments.
+    const ps = join(process.env.SystemRoot!, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    process.stderr.write('Client password (hidden, Enter to finish): ')
+    const script =
+      "$ErrorActionPreference='Stop'; $s=New-Object Security.SecureString; while($true){$k=[Console]::ReadKey($true); if($k.Key -eq 'Enter'){break}; if($k.Key -eq 'Escape'){exit 1}; if($k.Key -eq 'Backspace'){if($s.Length){$s.RemoveAt($s.Length-1)}}elseif(![char]::IsControl($k.KeyChar)){$s.AppendChar($k.KeyChar)}}; $b=[Text.Encoding]::UTF8.GetBytes(([Net.NetworkCredential]::new('',$s)).Password); [Console]::OpenStandardOutput().Write($b,0,$b.Length)"
+    const raw = execFileSync(ps, ['-NoProfile', '-Command', script], {
+      stdio: ['inherit', 'pipe', 'ignore'],
+    })
+    try {
+      saveSecret(owner, raw)
+    } finally {
+      raw.fill(0)
+    }
+  } else throw new MailError('INVALID_INPUT')
+  return { address: email, stored: existsSync(secretPath(id)) }
+}
+function cli(op: string, args: string[]) {
+  if (op === '--version') return { version: VERSION }
+  if (!op || op === '--help' || args.includes('--help'))
+    return {
+      version: VERSION,
+      usage: [
+        'search [keyword] [--latest] [--folder name] [--include-deleted] [--account email]',
+        'sync [status|incremental|backfill] [--account email] [--folder name] [--limit 1..500] [--from YYYY-MM-DD --until YYYY-MM-DD]',
+        'get <ref> [more refs] [--format text|html|both] [--hide-quotes] [--headers] [--raw]',
+        'thread <ref> [--limit N --cursor token]',
+        'media <ref> --part <number|eml> [--dir absolute-directory]',
+        'send --json draft.json (preview only) | send --submit previewId --confirmed',
+        'search [terms...] [--match all|any --field both|subject|body --sender address --recipient address --reply-to address --from date --until date --unread --flagged --has-attachment --limit N --cursor token]',
+        'mcp',
+        '--check (IMAP and SMTP login only, no mail sent)',
+        '--accounts',
+        '--configure <json-file> (replace active list)',
+        '--credential <email> set|clear',
+      ],
+      disabled: [],
+      readOnly: false,
+    }
+  if (op === '--check' && args.length === 0) return check(importIni())
+  if (op === '--accounts' || Object.hasOwn(operations, op)) importIni()
+  if (op === '--credential' && args.length === 2) return configurePassword(args[0], args[1])
+  if (op === '--accounts' && !args.length) return useStore((s) => s.accounts())
+  if (op === '--configure' && args.length === 1) {
+    const cfg = JSON.parse(readFileSync(args[0], 'utf8').replace(/^\uFEFF/, ''))
+    return useStore((s) => {
+      s.configure(cfg)
+      return s.accounts()
+    })
+  }
+  if (!Object.hasOwn(operations, op)) throw new MailError('INVALID_INPUT')
+  let parsed
+  try {
+    parsed = parseArgs({
+      args,
+      allowPositionals: true,
+      options: {
+        account: { type: 'string' },
+        folder: { type: 'string' },
+        limit: { type: 'string' },
+        from: { type: 'string' },
+        until: { type: 'string' },
+        latest: { type: 'boolean' },
+        raw: { type: 'boolean' },
+        format: { type: 'string' },
+        part: { type: 'string' },
+        dir: { type: 'string' },
+        json: { type: 'string' },
+        submit: { type: 'string' },
+        cursor: { type: 'string' },
+        sender: { type: 'string' },
+        recipient: { type: 'string' },
+        'reply-to': { type: 'string' },
+        match: { type: 'string' },
+        field: { type: 'string' },
+        unread: { type: 'boolean' },
+        flagged: { type: 'boolean' },
+        'has-attachment': { type: 'boolean' },
+        'hide-quotes': { type: 'boolean' },
+        headers: { type: 'boolean' },
+        confirmed: { type: 'boolean' },
+        'include-deleted': { type: 'boolean' },
+      },
+    })
+  } catch {
+    throw new MailError('INVALID_INPUT')
+  }
+  const pos = parsed.positionals
+  const input: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(parsed.values))
+    input[k.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = k === 'limit' ? Number(v) : v
+  if (op === 'send') {
+    if (pos.length) throw new MailError('INVALID_INPUT')
+    if (input.json && Object.keys(input).length === 1) {
+      const d = JSON.parse(readFileSync(String(input.json), 'utf8').replace(/^\uFEFF/, ''))
+      if (d.mode && d.mode !== 'preview') throw new MailError('PREVIEW_ONLY')
+      return invoke('send', { ...d, mode: 'preview' })
+    }
+    if (input.submit && Object.keys(input).every((k) => ['submit', 'confirmed'].includes(k)))
+      return invoke('send', { mode: 'submit', previewId: input.submit, confirmed: input.confirmed })
+    throw new MailError('INVALID_INPUT')
+  }
+  if (pos.length > 1) {
+    if (op === 'search') input.keywords = pos
+    else if (op === 'get') input.refs = pos
+    else throw new MailError('INVALID_INPUT')
+  } else if (pos.length) input[op === 'search' ? 'query' : op === 'sync' ? 'mode' : 'ref'] = pos[0]
+  return invoke(op as Op, input)
+}
+const [op, ...args] = process.argv.slice(2)
+if (!op && process.stdin.isTTY && process.stdout.isTTY) {
+  desktopCheck().catch(() => { process.exitCode = 1 })
+} else if (op === 'mcp' && !args.length) {
+  mcp().catch((e) => {
+    console.error(e instanceof MailError ? e.message : 'MCP_START_FAILED')
+    process.exitCode = 1
+  })
+} else {
+  result(() => cli(op, args)).then((out) => {
+    console.log(JSON.stringify(out))
+    if (out.status !== 'ok') process.exitCode = 1
+  })
+}
+
