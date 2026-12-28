@@ -113,9 +113,15 @@ npm test
 
 End users do not need `build/`. The separate upgrade and rollback test, `node tests/release.mjs`, expects `build/geekworm-mail-p5.exe` by default. Keep that historical baseline when cleaning up or pass its path as an argument. The current source cannot reproduce it.
 
+## Optional Geekworm Mail skill
+
+Copy the [skill directory](skills/geekworm-mail/SKILL.md) to `%USERPROFILE%\.codex\skills\geekworm-mail`. Copy profile.example.md and signature.example.html from references to the installed skill root as `profile.md` and `signature.html`. Set your account, CC rules and full sign-off. Preserve your profile and signature on upgrades and keep credentials out of them.
+
+Restart Codex and try “$geekworm-mail list new mail” in a fresh chat. The assistant adds the signature before preview. Direct CLI and MCP calls leave the body unchanged.
+
 ## Project references
 
 - [Installation](packaging/INSTALL.md) · [User guide](packaging/USAGE.md) (Chinese)
 - [Requirements](docs/Geekworm-Mail-MCP-V1.0-需求规格说明书.md) · [Technical design](docs/Geekworm-Mail-V1.0-技术设计与开发计划.md)
-- [Attachment checks](docs/Geekworm-Mail-附件验证清单.md) · [Acceptance records](packaging/ACCEPTANCE.md)
+- [Attachment checks](docs/ACCEPTANCE.md#附件五个场景) · [Acceptance records](docs/ACCEPTANCE.md)
 - [Source](src/) · [Tests](tests/) · [Packaging](packaging/)

@@ -1,9 +1,0 @@
-[
-  {
-    "address":"a@example.invalid",
-    "name":"Demo",
-    "default":true,
-    "imap":{"host":"imap.example.invalid","port":993,"security":"ssl"},
-    "smtp":{"host":"smtp.example.invalid","port":587,"security":"starttls"}
-  }
-]

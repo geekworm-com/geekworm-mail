@@ -18,3 +18,5 @@
 *.exe
 *.ini
 !packaging/config.ini
+/skills/geekworm-mail/profile.md
+/skills/geekworm-mail/signature.*

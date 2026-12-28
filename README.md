@@ -111,9 +111,15 @@ npm test
 
 员工无需复制 `build/`。升级回退专项测试 `node tests/release.mjs` 默认读取 `build/geekworm-mail-p5.exe`。该历史基线无法用当前源码重建，清理前请单独保留，也可以通过命令行参数指定原版路径。
 
+## 可选的 Geekworm Mail Skill
+
+将 [skills/geekworm-mail](skills/geekworm-mail/SKILL.md) 整个目录复制到 `%USERPROFILE%\.codex\skills\geekworm-mail`。将 references 下的 profile.example.md 和 signature.example.html 复制到安装后的技能根目录，分别命名为 `profile.md` 和 `signature.html`，替换示例地址、抄送规则和完整落款。升级时保留个人配置和签名。不要填写邮箱密码。
+
+重新打开 Codex，在新对话里输入“$geekworm-mail 拉一下新邮件”。签名由 AI 在预览前合并，单独使用 CLI 或 MCP 时不会自动追加。
+
 ## 项目资料
 
 - [安装与升级](packaging/INSTALL.md) · [使用手册](packaging/USAGE.md)
 - [需求规格](docs/Geekworm-Mail-MCP-V1.0-需求规格说明书.md) · [技术设计与开发计划](docs/Geekworm-Mail-V1.0-技术设计与开发计划.md)
-- [附件验证清单](docs/Geekworm-Mail-附件验证清单.md) · [验收记录](packaging/ACCEPTANCE.md)
+- [附件验收标准](docs/ACCEPTANCE.md#附件五个场景) · [验收记录](docs/ACCEPTANCE.md)
 - [源码](src/) · [测试](tests/) · [打包脚本](packaging/)

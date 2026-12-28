@@ -11,8 +11,8 @@ import { buildSync } from 'esbuild'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
-mkdirSync('runs', { recursive: true })
-const root = mkdtempSync(resolve('runs/p2-'))
+mkdirSync('build/runs', { recursive: true })
+const root = mkdtempSync(resolve('build/runs/p2-'))
 const prefix = process.argv.includes('--lite') ? [resolve('build/geekworm-mail.cjs')] : []
 const exe = prefix.length ? process.execPath : resolve('build/geekworm-mail.exe')
 process.env.LOCALAPPDATA = root

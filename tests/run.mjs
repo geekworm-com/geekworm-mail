@@ -8,8 +8,8 @@ import { buildSync } from 'esbuild'
 import { DatabaseSync } from 'node:sqlite'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
-mkdirSync('runs', { recursive: true })
-const root = mkdtempSync(resolve('runs/P1 验证 '))
+mkdirSync('build/runs', { recursive: true })
+const root = mkdtempSync(resolve('build/runs/P1 验证 '))
 const exe = resolve('build/geekworm-mail.exe')
 const dir = join(root, 'Geekworm', 'Mail')
 const dbPath = join(dir, 'mail.sqlite')

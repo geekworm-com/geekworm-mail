@@ -3,8 +3,8 @@ import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, existsSync } from 
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import assert from 'node:assert/strict'
-mkdirSync('runs', { recursive: true })
-const home = mkdtempSync(resolve('runs/P6 客户端 '))
+mkdirSync('build/runs', { recursive: true })
+const home = mkdtempSync(resolve('build/runs/P6 客户端 '))
 const exe = resolve('build/geekworm-mail.exe')
 const env = {
   ...process.env,

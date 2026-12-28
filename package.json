@@ -2,7 +2,7 @@
   "name": "geekworm-mail",
   "version": "0.2.0",
   "scripts": {
-    "build": "tsc --noEmit && node build.cjs",
+    "build": "tsc --noEmit && node packaging/build.cjs",
     "test": "npm run build && node tests/run.mjs && node tests/sync.mjs && node tests/sync.mjs --lite"
   },
   "type": "commonjs",

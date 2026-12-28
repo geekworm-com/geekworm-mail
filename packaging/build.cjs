@@ -1,8 +1,7 @@
-const { mkdirSync, writeFileSync } = require('node:fs')
-const { execFileSync } = require('node:child_process')
-const version = require('./package.json').version
-mkdirSync('build', { recursive: true })
 const fs = require('node:fs')
+const { execFileSync } = require('node:child_process')
+const version = require('../package.json').version
+fs.mkdirSync('build', { recursive: true })
 const template = fs.readFileSync('packaging/config.ini', 'utf8')
 if (!/^\[mail\]\r?\nemail =\r?\npassword =\r?\n/.test(template))
   throw new Error('Use an empty account template for builds')
@@ -17,7 +16,7 @@ require('esbuild').buildSync({
   target: 'node24',
   define: { VERSION: JSON.stringify(version) },
 })
-writeFileSync(
+fs.writeFileSync(
   'build/sea.json',
   JSON.stringify({
     main: 'build/geekworm-mail.cjs',
@@ -31,7 +30,7 @@ execFileSync('node_modules/node-win-x64/bin/node.exe', ['--build-sea=build/sea.j
 for (const file of ['geekworm-mail.exe', 'geekworm-mail.cjs']) {
   const hash = require('node:crypto')
     .createHash('sha256')
-    .update(require('node:fs').readFileSync('build/' + file))
+    .update(fs.readFileSync('build/' + file))
     .digest('hex')
-  writeFileSync('build/' + file + '.sha256', hash + '  ' + file + '\n')
+  fs.writeFileSync('build/' + file + '.sha256', hash + '  ' + file + '\n')
 }

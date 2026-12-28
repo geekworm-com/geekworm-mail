@@ -7,8 +7,8 @@ import assert from 'node:assert/strict'
 import { buildSync } from 'esbuild'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
-mkdirSync('runs', { recursive: true })
-const home = mkdtempSync(resolve('runs/P6 升级 '))
+mkdirSync('build/runs', { recursive: true })
+const home = mkdtempSync(resolve('build/runs/P6 升级 '))
 const cwd = join(home, '另一个工作目录')
 mkdirSync(cwd)
 const system = join(process.env.SystemRoot, 'System32')
