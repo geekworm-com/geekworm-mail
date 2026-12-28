@@ -71,7 +71,7 @@ Both editions use `%LOCALAPPDATA%\Geekworm\Mail` for the current Windows user. T
 
 ## Build from source
 
-Tested on Windows x64 with Node.js 24.14.1, Windows PowerShell, PowerShell 7, and OpenSSL from Git for Windows. Use a clean checkout and keep personal settings out of dist.
+Tested on Windows x64 with Node.js 24.14.1, Windows PowerShell, PowerShell 7, and OpenSSL from Git for Windows. Use a clean checkout and keep personal settings out of `build/` and `dist/`.
 
 ```powershell
 npm ci --ignore-scripts
@@ -79,7 +79,14 @@ npm test
 .\packaging\package.ps1
 ```
 
-`npm run build` checks types, bundles the Lite CJS entry with esbuild, and creates the standalone EXE with Node.js single executable applications. `npm test` builds and runs isolated tests against local mock mail servers for both editions. Packaging writes two ZIPs and SHA-256 files to `dist/` and refuses to overwrite an existing version.
+`npm run build` checks types, bundles the Lite CJS entry with esbuild, and creates the standalone EXE with Node.js single executable applications. `npm test` builds and runs isolated tests against local mock mail servers for both editions. Packaging checks the version and checksums, creates `dist/` as needed, and refuses to overwrite an existing version.
+
+| Directory | Contents | Purpose |
+| --- | --- | --- |
+| `build/` | EXE, CJS, their SHA-256 files, and temporary build and test files | Development, testing, and packaging. Run `npm run build` to rebuild the current binaries |
+| `dist/` | Standalone and Lite ZIPs and their matching .sha256 files | Deploy one ZIP after verifying its checksum and extract it to a stable path |
+
+End users do not need `build/`. The separate upgrade and rollback test, `node tests/release.mjs`, expects `build/geekworm-mail-p5.exe` by default. Keep that historical baseline when cleaning up or pass its path as an argument. The current source cannot reproduce it.
 
 ## Project references
 

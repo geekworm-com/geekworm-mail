@@ -29,7 +29,7 @@ const exe = join(target, 'geekworm-mail.exe')
 const data = join(home, 'Geekworm', 'Mail')
 const dbPath = join(data, 'mail.sqlite')
 const prev = resolve(process.argv[2] || 'build/geekworm-mail-p5.exe')
-const rc = resolve('dist/geekworm-mail.exe')
+const rc = resolve('build/geekworm-mail.exe')
 const hash = (f) => createHash('sha256').update(readFileSync(f)).digest('hex')
 const version = JSON.parse(readFileSync('package.json')).version
 assert.equal(hash(prev), '3f8b360b0f5d513c7bbbf5c648e796a088d0829370843d047ce81b7bf3626a68')

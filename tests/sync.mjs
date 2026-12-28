@@ -13,8 +13,8 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
 mkdirSync('runs', { recursive: true })
 const root = mkdtempSync(resolve('runs/p2-'))
-const prefix = process.argv.includes('--lite') ? [resolve('dist/geekworm-mail.cjs')] : []
-const exe = prefix.length ? process.execPath : resolve('dist/geekworm-mail.exe')
+const prefix = process.argv.includes('--lite') ? [resolve('build/geekworm-mail.cjs')] : []
+const exe = prefix.length ? process.execPath : resolve('build/geekworm-mail.exe')
 process.env.LOCALAPPDATA = root
 const ca = join(root, 'ca.pem')
 const openssl = 'C:/Program Files/Git/usr/bin/openssl.exe'

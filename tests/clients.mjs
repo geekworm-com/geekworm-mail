@@ -5,7 +5,7 @@ import { createInterface } from 'node:readline'
 import assert from 'node:assert/strict'
 mkdirSync('runs', { recursive: true })
 const home = mkdtempSync(resolve('runs/P6 客户端 '))
-const exe = resolve('dist/geekworm-mail.exe')
+const exe = resolve('build/geekworm-mail.exe')
 const env = {
   ...process.env,
   CODEX_HOME: home,

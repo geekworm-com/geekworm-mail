@@ -6,11 +6,11 @@ const assert = require('node:assert/strict')
 const lite = process.argv[2] === 'lite'
 const exe = lite ? 'geekworm-mail.cjs' : 'geekworm-mail.exe'
 const read = (p) => fs.readFileSync(p, 'utf8')
-assert.equal(JSON.parse(execFileSync(lite ? process.execPath : resolve('dist', exe), lite ? [resolve('dist', exe), '--version'] : ['--version'])).data.version, version)
+assert.equal(JSON.parse(execFileSync(lite ? process.execPath : resolve('build', exe), lite ? [resolve('build', exe), '--version'] : ['--version'])).data.version, version)
 const sha = (p) => require('node:crypto').createHash('sha256').update(fs.readFileSync(p)).digest('hex')
-assert.equal(sha(join('dist', exe)), read(join('dist', exe + '.sha256')).split(' ')[0])
+assert.equal(sha(join('build', exe)), read(join('build', exe + '.sha256')).split(' ')[0])
 const out = fs.mkdtempSync(resolve('build/rc-stage-'))
-for (const file of [exe, exe + '.sha256']) fs.copyFileSync(join('dist', file), join(out, file))
+for (const file of [exe, exe + '.sha256']) fs.copyFileSync(join('build', file), join(out, file))
 for (const file of [
   'INSTALL.md',
   'USAGE.md',

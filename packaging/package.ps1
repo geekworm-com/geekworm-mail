@@ -1,11 +1,12 @@
 # Run from the project root with PowerShell 7, after regression testing.
 $ErrorActionPreference = 'Stop'
 $version = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).version
+[void][IO.Directory]::CreateDirectory((Join-Path (Get-Location).Path 'dist'))
 foreach ($variant in 'standalone','lite') {
-  $stage = node packaging/stage.cjs $variant
-  if ($LASTEXITCODE -ne 0 -or !$stage) { throw 'Staging failed' }
   $archive = Join-Path (Resolve-Path dist).Path "Geekworm-Mail-$version-$variant-win-x64.zip"
   if (Test-Path -LiteralPath $archive) { throw 'Version already packaged. Keep previous builds immutable.' }
+  $stage = node packaging/stage.cjs $variant
+  if ($LASTEXITCODE -ne 0 -or !$stage) { throw 'Staging failed' }
   $temp = Join-Path $stage '../' -AdditionalChildPath "$([guid]::NewGuid()).zip"
   $test = Join-Path $stage '../' -AdditionalChildPath "unpack-$([guid]::NewGuid())"
   [IO.Compression.ZipFile]::CreateFromDirectory($stage,$temp)

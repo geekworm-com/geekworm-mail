@@ -71,7 +71,7 @@ $mail = '.\geekworm-mail.exe'  # 独立版
 
 ## 从源码构建
 
-开发环境已验证 Windows x64、Node.js 24.14.1、Windows PowerShell、PowerShell 7 和 Git for Windows 自带的 OpenSSL。请在干净的项目目录执行，勿在 dist 中放置个人配置。
+开发环境已验证 Windows x64、Node.js 24.14.1、Windows PowerShell、PowerShell 7 和 Git for Windows 自带的 OpenSSL。请在干净的项目目录执行，勿在 `build/` 或 `dist/` 中放置个人配置。
 
 ```powershell
 npm ci --ignore-scripts
@@ -79,7 +79,14 @@ npm test
 .\packaging\package.ps1
 ```
 
-`npm run build` 执行类型检查，用 esbuild 生成轻量版 CJS，再通过 Node.js 单文件应用机制生成独立 EXE。`npm test` 包含构建及隔离回归，两版均使用本机模拟邮件服务器。打包脚本输出两份 ZIP 和 SHA-256 文件到 `dist/`，同版本压缩包禁止覆盖。
+`npm run build` 执行类型检查，用 esbuild 生成轻量版 CJS，再通过 Node.js 单文件应用机制生成独立 EXE。`npm test` 包含构建及隔离回归，两版均使用本机模拟邮件服务器。打包脚本读取已构建的程序并校验版本和摘要，自动创建 `dist/`，拒绝覆盖同版本压缩包。
+
+| 目录 | 内容 | 用途 |
+| --- | --- | --- |
+| `build/` | EXE、CJS、各自的 SHA-256、构建及测试中间文件 | 开发、测试和打包。当前程序可通过 `npm run build` 重建 |
+| `dist/` | standalone 和 lite 两个 ZIP 及各自的 .sha256 | 部署时选择一份 ZIP，核对摘要后解压到固定目录 |
+
+员工无需复制 `build/`。升级回退专项测试 `node tests/release.mjs` 默认读取 `build/geekworm-mail-p5.exe`。该历史基线无法用当前源码重建，清理前请单独保留，也可以通过命令行参数指定原版路径。
 
 ## 项目资料
 
