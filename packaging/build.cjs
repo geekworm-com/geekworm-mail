@@ -18,7 +18,7 @@ if (!/^\[mail\]\r?\nemail =\r?\npassword =\r?\n/.test(template))
 if (fs.existsSync('build/config.ini') && fs.readFileSync('build/config.ini', 'utf8') !== template)
   throw new Error('Move custom build/config.ini out of the build directory before building')
 fs.copyFileSync('packaging/config.ini', 'build/config.ini')
-require('esbuild').buildSync({
+const options = {
   entryPoints: ['src/main.ts'],
   outfile: 'build/geekworm-mail.cjs',
   bundle: true,
@@ -29,7 +29,27 @@ require('esbuild').buildSync({
   process.exit(1)
 }` },
   define: { VERSION: JSON.stringify(version) },
-})
+}
+const { join } = require('node:path')
+const read = (p) => fs.readFileSync(p, 'utf8')
+const esbuild = require('esbuild')
+const inputs = esbuild.buildSync({ ...options, write: false, metafile: true }).metafile.inputs
+const packages = new Set()
+for (const input of Object.keys(inputs)) {
+  if (!input.startsWith('node_modules/')) continue
+  const match = input.match(/^(.+\/node_modules\/|node_modules\/)(@[^/]+\/)?[^/]+/)
+  if (match) packages.add(match[0])
+}
+let notices = ''
+for (const dir of [...packages].sort()) {
+  const pkg = JSON.parse(read(join(dir, 'package.json')))
+  notices += '\n\n--- ' + pkg.name + ' ' + pkg.version + ' (' + pkg.license + ') ---\n'
+  const files = fs.readdirSync(dir).filter((x) => /^(licen[cs]e|notice|copying)(\..*)?$/i.test(x))
+  for (const f of files) notices += read(join(dir, f)) + '\n'
+  if (!files.length) notices += 'https://www.npmjs.com/package/' + pkg.name + '/v/' + pkg.version + '\n'
+}
+options.define.THIRD_PARTY = JSON.stringify(notices)
+esbuild.buildSync(options)
 fs.writeFileSync(
   'build/sea.json',
   JSON.stringify({

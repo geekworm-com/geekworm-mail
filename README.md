@@ -19,13 +19,19 @@ Geekworm Mail 是一款运行在 Windows 上的本地邮件工具。你可以在
 | 独立版 `standalone` | 内置 Node.js | `geekworm-mail.exe` |
 | 轻量版 `lite` | 需已安装 Windows x64 Node.js 24 或更高版本 | `geekworm-mail.cmd` |
 
-两版功能相同，均需 Windows x64 和 .NET Framework 4.x，无需 PowerShell 或 npm。核对 SHA-256 后解压到固定的个人目录，双击 `install.exe` 将该目录加入用户 PATH。轻量版会先检查 Node.js 版本和架构。便携使用可跳过安装，在解压目录中执行命令。
+两版功能相同，均需 Windows x64 和 .NET Framework 4.x，无需 PowerShell 或 npm。
+
+1. 把 ZIP 完整解压到单独的目录。升级时请先退出相关客户端，避免直接解压覆盖旧配置。
+2. 双击 `install.exe`。建议安装到 `%LOCALAPPDATA%\Programs\Geekworm\Mail`，也可选择“使用当前目录”、浏览或输入其他本机路径。
+3. 点击“确认安装”。安装器复制所需文件，保留目标目录已有的 `config.ini`，将目标目录加入用户 PATH。Lite 会先检查 Node.js。取消不会写入文件或修改 PATH。
+
+便携使用可跳过安装，直接在解压目录中运行。ZIP 只含程序、安装器和配置模板，Lite 另含 CMD 启动器。使用 `geekworm-mail --licenses` 查看第三方许可声明。
 
 ### 2. 连接邮箱
 
 邮箱需支持 IMAP 和 SMTP，并允许密码或客户端专用密码登录。随包的 [config.ini](packaging/config.ini) 使用腾讯企业邮箱作为示例。其他邮箱请参考[常用服务器地址及 Gmail 配置](packaging/INSTALL.md#常用邮箱服务器速查)。支持直接 TLS 和 STARTTLS，暂不支持 OAuth 2.0。
 
-1. 用记事本打开 `config.ini`，核对 `[imap]` 和 `[smtp]` 中的服务器、端口和加密方式。
+1. 用记事本打开**安装目标目录**里的 `config.ini`，核对 `[imap]` 和 `[smtp]` 中的服务器、端口和加密方式。
 2. 在 `[mail]` 中填写邮箱和客户端专用密码，保存并关闭文件。
 3. 双击上表中的启动文件，确认 IMAP 和 SMTP 登录成功。此步骤不会同步或发送邮件。
 

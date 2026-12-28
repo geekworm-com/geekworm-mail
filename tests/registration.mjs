@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict'
 import { join, resolve } from 'node:path'
 import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
-import { spawn, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 
 mkdirSync('build/runs', { recursive: true })
+const setupTest = mkdtempSync(resolve('build/runs/安装测试 '))
+const harness = join(setupTest, 'installer-test.exe')
+execFileSync(join(process.env.SystemRoot, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'),
+  ['/nologo', '/codepage:65001', '/platform:x64', '/main:InstallerTests', '/out:' + harness,
+    resolve('packaging/Install.cs'), resolve('tests/Installer.cs')], { stdio: 'inherit' })
+execFileSync(harness, [setupTest], { stdio: 'inherit', windowsHide: true })
 for (const lite of [false, true]) {
   const home = mkdtempSync(resolve('build/runs/注册 测试 '))
   const dir = join(home, 'Mail App')

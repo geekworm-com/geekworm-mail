@@ -6,6 +6,7 @@ using Microsoft.Win32;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Linq;
+using System.Collections.Generic;
 
 internal static class Install
 {
@@ -60,6 +61,114 @@ internal static class Install
         throw new InvalidOperationException("PATH 中找不到 node.exe。\n" + hint);
     }
 
+    internal static Form InstallerWindow(string source, bool lite)
+    {
+        string suggested = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            @"Programs\Geekworm\Mail");
+        var form = new Form {
+            Text = "安装 Geekworm Mail · " + (lite ? "Lite 轻量版" : "独立版"),
+            StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false, MinimizeBox = false, AutoScaleMode = AutoScaleMode.Font,
+            AutoScaleDimensions = new System.Drawing.SizeF(6, 12),
+            ClientSize = new System.Drawing.Size(520, 255)
+        };
+        var target = new TextBox { Name = "target", Left = 20, Top = 100, Width = 398, Text = suggested };
+        var browse = new Button { Text = "浏览…", Left = 425, Top = 98, Width = 75 };
+        var reset = new Button { Text = "建议目录", Left = 20, Top = 131, Width = 90 };
+        var current = new Button { Text = "使用当前目录", Left = 118, Top = 131, Width = 110 };
+        var install = new Button { Text = "确认安装", Left = 308, Top = 211, Width = 92, Height = 28, DialogResult = DialogResult.OK };
+        var cancel = new Button { Text = "取消", Left = 408, Top = 211, Width = 92, Height = 28, DialogResult = DialogResult.Cancel };
+        form.Controls.AddRange(new Control[] {
+            new Label { Text = "当前解压目录", Left = 20, Top = 16, AutoSize = true },
+            new TextBox { Left = 20, Top = 36, Width = 480, ReadOnly = true, Text = source, TabStop = false },
+            new Label { Text = "安装到（默认使用建议目录）", Left = 20, Top = 79, AutoSize = true },
+            target, browse, reset, current,
+            new Label { Text = "将更新程序文件并把安装目录加入用户 PATH。已有 config.ini 会保留。",
+                Left = 20, Top = 171, Width = 480, Height = 36 }, install, cancel
+        });
+        reset.Click += delegate { target.Text = suggested; };
+        current.Click += delegate { target.Text = source; };
+        browse.Click += delegate {
+            using (var dialog = new FolderBrowserDialog { Description = "选择仅本人可写的 Geekworm Mail 专用目录",
+                ShowNewFolderButton = false, SelectedPath = target.Text })
+                if (dialog.ShowDialog(form) == DialogResult.OK) target.Text = dialog.SelectedPath;
+        };
+        form.CancelButton = cancel;
+        form.AcceptButton = install;
+        form.ActiveControl = target;
+        return form;
+    }
+
+    internal static string Destination(string path)
+    {
+        if (path.Length < 3 || path[1] != ':' || path[2] != '\\' || path.IndexOfAny(new[] {';', '%'}) >= 0)
+            throw new InvalidOperationException(@"请填写本机专用目录的完整路径，例如 D:\Geekworm-Mail。路径不能包含分号或百分号。");
+        string folder = Path.GetFullPath(path).TrimEnd('\\');
+        if (folder.Length <= 2 || new DriveInfo(folder.Substring(0, 1)).DriveType == DriveType.Network)
+            throw new InvalidOperationException("请选择本机专用目录，不能使用磁盘根目录或网络驱动器。");
+        return folder;
+    }
+
+    internal static void Deploy(string source, string folder, bool lite, Action updatePath)
+    {
+        string program = lite ? "geekworm-mail.cjs" : "geekworm-mail.exe";
+        var names = new List<string> { program, "install.exe", "config.ini" };
+        if (lite) names.Add("geekworm-mail.cmd");
+        if (names.Any(n => !File.Exists(Path.Combine(source, n))))
+            throw new InvalidOperationException("安装包不完整。请将整个 ZIP 解压到独立目录后重试。");
+        if (File.Exists(Path.Combine(folder, lite ? "geekworm-mail.exe" : "geekworm-mail.cjs")) ||
+            (!lite && File.Exists(Path.Combine(folder, "geekworm-mail.cmd"))))
+            throw new InvalidOperationException("此目录已有另一版本。请为独立版和轻量版选择不同的目录。");
+        if (String.Equals(source, folder, StringComparison.OrdinalIgnoreCase)) { updatePath(); return; }
+        if (Directory.Exists(folder) && !File.Exists(Path.Combine(folder, program))) {
+            string[] retained = { "config.ini", "install.lock", "install.md", "usage.md", "third-party.txt",
+                "codex.example.toml", "workbuddy.example.json" };
+            foreach (string entry in Directory.EnumerateFileSystemEntries(folder)) {
+                string name = Path.GetFileName(entry).ToLowerInvariant();
+                if (File.Exists(entry) && (retained.Contains(name) ||
+                    (name.StartsWith("previous-") && name.EndsWith(".exe")))) continue;
+                throw new InvalidOperationException("目标目录中已有其他文件。请选择空目录或同版本的 Geekworm Mail 安装目录。");
+            }
+        }
+        bool created = !Directory.Exists(folder);
+        Directory.CreateDirectory(folder);
+        string temp = Path.Combine(folder, ".install-" + Guid.NewGuid().ToString("N"));
+        var applied = new Stack<string>();
+        bool keepBackup = false;
+        try {
+            Directory.CreateDirectory(temp);
+            foreach (string name in names) {
+                string dest = Path.Combine(folder, name);
+                if (File.Exists(dest) && (File.GetAttributes(dest) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidOperationException("目标文件是链接，请改用独立目录。\n" + dest);
+                if (name == "config.ini" && File.Exists(dest)) continue;
+                string staged = Path.Combine(temp, name);
+                File.Copy(Path.Combine(source, name), staged);
+                if (File.Exists(dest))
+                    File.Replace(staged, dest, staged + ".old");
+                else File.Move(staged, dest);
+                applied.Push(name);
+            }
+            updatePath();
+        } catch {
+            while (applied.Count > 0) {
+                string name = applied.Pop(), old = Path.Combine(temp, name + ".old"), dest = Path.Combine(folder, name);
+                try {
+                    if (File.Exists(old)) File.Replace(old, dest, null);
+                    else File.Delete(dest);
+                } catch { keepBackup = true; }
+            }
+            if (keepBackup) throw new IOException("安装未完成，请保留备份并联系管理员。\n" + temp);
+            throw;
+        } finally {
+            try {
+                if (!keepBackup && Directory.Exists(temp)) Directory.Delete(temp, true);
+                if (created && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+            } catch (IOException) { /* Temporary files may still be locked. */ }
+              catch (UnauthorizedAccessException) { /* Leave locked temporary files in place. */ }
+        }
+    }
+
     static int Finish(string[] args)
     {
         string file = Path.Combine(args[1], "geekworm-mail.exe");
@@ -89,7 +198,7 @@ internal static class Install
         {
             if (finish) return Finish(args);
             string folder = (status || remove ? Path.GetFullPath(args[1]) : AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\');
-            if (folder.Length <= 2 || folder.StartsWith(@"\\") || folder.IndexOfAny(new[] {';', '%'}) >= 0)
+            if (args.Length != 0 && (folder.Length <= 2 || folder.StartsWith(@"\\") || folder.IndexOfAny(new[] {';', '%'}) >= 0))
                 throw new InvalidOperationException("请使用不含 ; 或 % 的本机专用目录。");
             bool exe = File.Exists(Path.Combine(folder, "geekworm-mail.exe"));
             bool lite = File.Exists(Path.Combine(folder, "geekworm-mail.cjs"));
@@ -108,6 +217,14 @@ internal static class Install
             }
             if (!status && (exe == lite || (lite && !File.Exists(Path.Combine(folder, "geekworm-mail.cmd")))))
                 throw new InvalidOperationException("请先将一个完整版本解压到单独的目录。");
+            string source = folder;
+            if (args.Length == 0) {
+                Application.EnableVisualStyles();
+                using (var window = InstallerWindow(source, lite)) {
+                    if (window.ShowDialog() != DialogResult.OK) return 0;
+                    folder = Destination(window.Controls["target"].Text.Trim());
+                }
+            }
             string runtime = lite && !status && !remove ? CheckNode() : "";
             bool changed;
             using (var key = Registry.CurrentUser.OpenSubKey("Environment", !check && !status))
@@ -124,7 +241,14 @@ internal static class Install
                     : AppendPath(raw, folder, expand);
                 if (check) return 0;
                 changed = updated != raw;
-                if (changed) key.SetValue("Path", updated, kind);
+                Action save = delegate {
+                    if (!changed) return;
+                    if (!Object.Equals(value, key.GetValue("Path", null, RegistryValueOptions.DoNotExpandEnvironmentNames)))
+                        throw new InvalidOperationException("安装期间用户 PATH 已更改，请重新运行。");
+                    key.SetValue("Path", updated, kind);
+                };
+                if (remove) save();
+                else Deploy(source, folder, lite, save);
             }
             if (changed)
             {
@@ -132,13 +256,17 @@ internal static class Install
                 SendMessageTimeout((IntPtr)65535, 26, UIntPtr.Zero, "Environment", 2, 1000, out result);
             }
             if (remove) return 0;
-            MessageBox.Show(runtime + (changed ? "已加入用户 PATH" : "用户 PATH 已包含此目录") +
-                "\n" + folder + "\n请重新打开终端和 AI 客户端，运行 geekworm-mail --mcp-config。", "Geekworm Mail");
+            MessageBox.Show("安装完成\n" + folder + "\n" + runtime +
+                (changed ? "已加入用户 PATH" : "用户 PATH 已包含此目录") +
+                "\n请在此目录配置 config.ini，双击 " + (lite ? "geekworm-mail.cmd" : "geekworm-mail.exe") +
+                " 检查登录。\n重新打开命令提示符后可运行 geekworm-mail --status。", "Geekworm Mail");
             return 0;
         }
         catch (Exception ex)
         {
-            if (args.Length == 0) MessageBox.Show(ex.Message, "Geekworm Mail", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (args.Length == 0) MessageBox.Show(ex.Message + (ex is IOException || ex is UnauthorizedAccessException
+                ? "\n请退出正在使用程序的客户端，检查目录写入权限和磁盘空间后重试。" : ""),
+                "Geekworm Mail", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
     }

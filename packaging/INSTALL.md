@@ -11,9 +11,16 @@
 
 两个版本都提供 `install.exe`。下文的邮箱登录检查使用 `geekworm-mail.exe`，轻量版使用 `geekworm-mail.cmd`。升级轻量版时同时替换 CJS 和 CMD。
 
-## 安装到用户 PATH
+## 选择安装目录
 
-核对 ZIP 校验值，解压到仅本人可写的本机固定目录，双击 `install.exe`。不要混放两个版本，也不要把下载目录、网络共享或含分号、百分号的目录加入 PATH。安装只追加当前目录，重复运行不会重复添加。便携使用可跳过。无需管理员权限、PowerShell 或手动运行脚本。
+1. 从可信来源下载对应版本，将整个 ZIP 解压到单独目录。升级时先退出已连接的客户端，勿直接解压覆盖原安装目录。
+2. 双击 `install.exe`。窗口上方显示当前解压目录，下方默认填入建议目录 `%LOCALAPPDATA%\Programs\Geekworm\Mail`。可点“使用当前目录”原地安装，也可以浏览或输入其他绝对路径。“建议目录”可恢复默认值。
+3. 选择仅本人可写的本机专用目录，避免公共下载目录、共享目录、磁盘根目录以及含分号或百分号的路径。独立版和轻量版请分开安装。
+4. 点击“确认安装”。轻量版先检查 Node.js。安装器按需创建目录，更新程序和安装器，保留目标目录已有的 `config.ini`。原地安装无需复制。目标目录会加入用户 PATH，重复安装不重复添加。取消或关闭确认窗口不会执行安装。
+
+无需管理员权限。便携使用可以跳过安装，在解压目录中运行。安装器不注册 AI 客户端，也不安装 Skill。临时解压目录和安装目录不同时，请在安装目录中配置和启动程序。
+
+两个版本都包含 `install.exe` 和 `config.ini`。独立版另含 `geekworm-mail.exe`，轻量版另含 `geekworm-mail.cjs` 和 `geekworm-mail.cmd`。运行 `geekworm-mail --licenses` 可查看内置第三方许可声明。文档和客户端配置示例保留在项目仓库中。
 
 重新打开命令提示符，运行 `where.exe geekworm-mail` 查看命令位置，再运行 `geekworm-mail --status`。若路径不对，检查用户 PATH 中的旧目录，必要时注销后重新登录。
 
@@ -25,8 +32,8 @@
 
 ## 第一次使用
 
-1. 向发布人核对 ZIP 来源与 SHA-256。将压缩包解压到本人可写、不会共享或同步的固定目录，例如 `D:\Geekworm-Mail`。不要在压缩包里直接运行。
-2. 用记事本打开 EXE 旁边的 `config.ini`，先核对 [imap] 和 [smtp]（见下方速查表），再在 [mail] 中填写邮箱和**客户端专用密码**。不要加引号。示例中的地址须替换，密码行在随包模板里是空的。
+1. 打开安装完成提示中的目标目录。便携使用时打开解压目录。
+2. 用记事本打开该目录中的 `config.ini`，先核对 [imap] 和 [smtp]（见下方速查表），再在 [mail] 中填写邮箱和**客户端专用密码**。不要加引号。示例中的地址须替换，密码行在随包模板里是空的。
 
    ```ini
    [mail]
@@ -44,7 +51,7 @@
    security = ssl
    ```
 
-3. 以 UTF-8 保存并关闭记事本。双击 `geekworm-mail.exe`。程序先用当前 Windows 用户的 DPAPI 加密保存密码，再清空文件里的 password，随后分别验证 IMAP 和 SMTP 登录。检查不会拉取邮件或发送测试信。
+3. 以 UTF-8 保存并关闭记事本。双击 `geekworm-mail.exe`（轻量版为 `geekworm-mail.cmd`）。程序先用当前 Windows 用户的 DPAPI 加密保存密码，再清空文件里的 password，随后分别验证 IMAP 和 SMTP 登录。检查不会拉取邮件或发送测试信。
 4. 确认收件和发件均显示“登录成功”，按 Enter 关闭窗口。重新打开 config.ini，确认 password 已留空。以后无需重新填写。
 
 如果还没有专用密码，请先在企业邮箱的客户端设置中开通 IMAP 和 SMTP 并获取密码，或联系邮箱管理员。请勿把密码发给 AI。
@@ -138,7 +145,7 @@ geekworm-mail --status
 
 ## 升级与回退
 
-让正在执行的任务完成，断开该 EXE 的 MCP 连接，备份旧 EXE。核对新版来源后，替换同路径的程序文件，按上面的升级说明核对完整 config.ini。双击复查后重连客户端。需要回退时在数据库结构兼容的前提下恢复旧 EXE。遇到 INCOMPATIBLE_DATABASE 请停用并联系维护人员。
+让正在执行的任务完成，断开该 EXE 的 MCP 连接，备份旧程序和配置。将新版解压到单独目录，运行安装器并选择原安装目录，按上面的升级说明核对完整 config.ini。双击复查后重连客户端。需要回退时在数据库结构兼容的前提下恢复旧 EXE。遇到 INCOMPATIBLE_DATABASE 请停用并联系维护人员。
 
 数据和加密凭据位于 `%LOCALAPPDATA%\Geekworm\Mail`，请勿删除或随包转发。升级后重新预览尚未提交的邮件。对发送结果未知的邮件先核实，不要重复发送。
 
@@ -146,7 +153,7 @@ geekworm-mail --status
 
 仅断开一个客户端时用 `geekworm-mail --unregister codex` 或 `geekworm-mail --unregister workbuddy`。不会删除程序或影响另一个客户端。
 
-1. 退出所有使用该程序的客户端，在解压目录打开 CMD，运行 `geekworm-mail --status` 核对程序位置。
+1. 退出所有使用该程序的客户端，在安装目录打开 CMD，运行 `geekworm-mail --status` 核对程序位置。
 2. 运行 `geekworm-mail --uninstall` 核对预览。检查 `unregister`、`removePath` 和 `removeFiles`，尤其注意同目录是否还有其他工具。
 3. 确认后运行 `geekworm-mail --uninstall --confirmed`。仅移除匹配的用户级注册项、本目录的用户 PATH 条目和列出的程序文件。保留 config.ini、个人数据、Skill、说明文件和其他客户端的配置。不会删除服务器邮件或整个目录。
 4. 轻量版返回 `removed`。独立版返回 `removal_scheduled`，由临时组件在进程退出后核对摘要并删除 EXE。几秒后查看 `verify` 指向的文件是否消失。若仍存在，关闭占用进程，重新预览。临时组件可能保留在个人数据的 tmp 目录中。重新打开 CMD 后检查 PATH。

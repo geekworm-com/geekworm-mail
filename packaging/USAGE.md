@@ -38,7 +38,7 @@
 
 ### 常用检查
 
-双击安装目录内的 `install.exe` 后在新开的 CMD 中执行以下命令。
+双击 `install.exe`，选择目标目录并确认安装后，在新开的 CMD 中执行以下命令。
 
 ```cmd
 where.exe geekworm-mail
@@ -53,7 +53,7 @@ geekworm-mail --check
 
 ## PowerShell 命令（可选）
 
-在解压目录打开 PowerShell，先设置程序路径。示例中的邮箱、日期、目录及 REF1 等占位符请换成实际值。
+在安装目录打开 PowerShell，先设置程序路径。示例中的邮箱、日期、目录及 REF1 等占位符请换成实际值。
 
 ```powershell
 $mail = if (Test-Path .\geekworm-mail.exe) { '.\geekworm-mail.exe' } else { '.\geekworm-mail.cmd' }
@@ -132,7 +132,7 @@ CLI 用 `send --json draft.json` 只预览。MCP 用 mail_send，默认 mode 为
 
 ## 多账号和高级配置
 
-常规设置见[安装指南](INSTALL.md)。高级用户仍需保留完整 INI 模板，仅将 email 与 password 的值留空，在解压目录创建只含账号设置的 accounts.json。保存下方示例并替换邮箱、服务器和端口后，在同一个 PowerShell 窗口运行以下命令。隐藏提示出现后输入专用密码，按 Enter 保存。不要将密码写进 JSON。
+常规设置见[安装指南](INSTALL.md)。高级用户仍需保留完整 INI 模板，仅将 email 与 password 的值留空，在安装目录创建只含账号设置的 accounts.json。保存下方示例并替换邮箱、服务器和端口后，在同一个 PowerShell 窗口运行以下命令。隐藏提示出现后输入专用密码，按 Enter 保存。不要将密码写进 JSON。
 
 ```powershell
 & $mail --configure .\accounts.json

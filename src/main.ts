@@ -15,6 +15,7 @@ import { promptPassword, saveSecret, secretPath } from './local'
 import { importIni, check, desktopCheck, explain } from './setup'
 
 declare const VERSION: string
+declare const THIRD_PARTY: string
 
 const confirmation =
   'Preview first. Show exact account and targets. With explicit approval use mode=submit, previewId and confirmed=true only. Never retry unknown outcomes.'
@@ -209,6 +210,7 @@ function cli(op: string, args: string[]) {
         '--register codex|workbuddy', '--unregister codex|workbuddy', '--status',
         '--uninstall [--confirmed] (preview first, keep user data)',
         '--check (IMAP and SMTP login only, no mail sent)',
+        '--licenses (third-party notices)',
         '--accounts',
         '--configure <json-file> (replace active list)',
         '--credential <email> set|clear',
@@ -352,6 +354,7 @@ MCP 管理
 通用选项
   --help      查看帮助，例如 geekworm-mail search --help
   --version   查看版本
+  --licenses  查看第三方许可声明
   --json      帮助、版本、连接检查、状态、注册、取消注册和卸载输出 JSON`
   }
   if (op === '--version') return title
@@ -373,7 +376,9 @@ MCP 管理
   return d.client + '  ' + (states[d.state] ?? d.state) + (d.changed ? '' : '（无变化）') + '\n' + d.path
 }
 const [op, ...args] = process.argv.slice(2)
-if (op === '--mcp-config' && !args.length) {
+if (op === '--licenses' && !args.length) {
+  console.log('Node.js ' + process.version + ' — https://github.com/nodejs/node/blob/' + process.version + '/LICENSE' + THIRD_PARTY)
+} else if (op === '--mcp-config' && !args.length) {
   const server = serverConfig
   console.log(JSON.stringify({ mcpServers: { geekworm_mail: server } }, null, 2))
 } else if (!op && process.stdin.isTTY && process.stdout.isTTY) {

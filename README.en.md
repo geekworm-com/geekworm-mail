@@ -19,13 +19,19 @@ Choose one ZIP under Assets on the [Releases page](https://github.com/geekworm-c
 | `standalone` | Bundled Node.js | `geekworm-mail.exe` |
 | `lite` | Requires Windows x64 Node.js 24 or later | `geekworm-mail.cmd` |
 
-Both editions offer the same features and require Windows x64 and .NET Framework 4.x. Neither requires PowerShell or npm. Verify the SHA-256 checksum, extract the ZIP to a permanent folder only you can modify, and double-click `install.exe` to add it to your user PATH. Lite checks the Node.js version and architecture first. For portable use, skip installation and run commands in the extracted folder.
+Both editions offer the same features and require Windows x64 and .NET Framework 4.x. Neither requires PowerShell or npm.
+
+1. Extract the entire ZIP into a separate folder. For upgrades, close connected clients first and avoid extracting over your existing configuration.
+2. Double-click `install.exe`. Keep the suggested location (`%LOCALAPPDATA%\Programs\Geekworm\Mail`), select “使用当前目录” to use the extracted folder, or browse for or type another local path.
+3. Select “确认安装” to copy the program and add the destination to your user PATH. Setup preserves any existing `config.ini` there. Lite checks Node.js first. Canceling leaves files and PATH unchanged.
+
+For portable use, skip installation and run commands in the extracted folder. The ZIP contains the program, installer, configuration template and, for Lite, the CMD launcher. Run `geekworm-mail --licenses` for third-party notices.
 
 ### 2. Connect your mailbox
 
 Your provider must allow IMAP and SMTP authentication with a password or app password. The bundled [config.ini](packaging/config.ini) uses Tencent Enterprise Mail as an example. See [server settings and the Gmail example](packaging/INSTALL.md#常用邮箱服务器速查) for other providers. Both direct TLS and STARTTLS are supported. OAuth 2.0 is currently unsupported.
 
-1. Open `config.ini` in Notepad. Check the server, port, and security mode under `[imap]` and `[smtp]`.
+1. Open `config.ini` in the **installation destination** using Notepad. Check the server, port, and security mode under `[imap]` and `[smtp]`.
 2. Enter your email address and app password under `[mail]`. Save and close the file.
 3. Double-click the launcher in the table above. Check that both IMAP and SMTP logins succeed. This check does not fetch or send mail.
 
