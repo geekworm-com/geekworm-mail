@@ -6,7 +6,9 @@
 
 ## Download for Windows x64
 
-See [GitHub Releases](https://github.com/geekworm-com/geekworm-mail/releases/latest) for the latest published ZIP. This guide covers `Geekworm-Mail-0.9.0-win-x64.zip`. For other releases, follow the guide in the archive.
+**[Download Geekworm Mail 0.9.0 (Windows x64, ZIP)](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.9.0/Geekworm-Mail-0.9.0-win-x64.zip)**
+
+Read the included `INSTALL.md` before installing or upgrading.
 
 Requires .NET Framework 4.x and **Node.js 24 or later for Windows x64**. No separate SQLite, npm package installation or PowerShell is required. Extract the ZIP and double-click `install.exe`. It checks the Node.js version, architecture, SQLite and FTS5. If prompted, install the [Windows x64 LTS release](https://nodejs.org/en/download) with Add to PATH enabled, then click 重新检测 (Retry).
 

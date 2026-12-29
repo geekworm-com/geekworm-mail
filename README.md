@@ -6,7 +6,9 @@
 
 ## 下载 Windows x64 版
 
-在 [GitHub Releases](https://github.com/geekworm-com/geekworm-mail/releases/latest) 查看最新发布包。本文对应 `Geekworm-Mail-0.9.0-win-x64.zip`，其他版本请参照包内说明。
+**[下载 Geekworm Mail 0.9.0（Windows x64，ZIP）](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.9.0/Geekworm-Mail-0.9.0-win-x64.zip)**
+
+安装和升级前请阅读包内的 `INSTALL.md`。
 
 需要 .NET Framework 4.x 和本机 **Windows x64 Node.js 24 或更高版本**。无需另装 SQLite、npm 依赖或 PowerShell。解压后双击 `install.exe`，安装器会检查版本、架构、SQLite 和 FTS5。如果提示缺少兼容环境，请从 [Node.js 官网](https://nodejs.org/en/download) 安装 Windows x64 LTS 版本，保留 Add to PATH，再点击“重新检测”。
 
