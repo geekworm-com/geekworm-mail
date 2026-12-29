@@ -1,4 +1,4 @@
 interface:
   display_name: "Geekworm Mail"
-  short_description: "拉取和整理客户邮件，核对同事跟进，准备中英文回复、草稿与附件"
+  short_description: "按账号查信、核对跟进，准备双语回复、签名、附件和草稿"
   default_prompt: "使用 $geekworm-mail 拉取新邮件，按客户事项整理成中文清单。"
