@@ -8,7 +8,7 @@
 
 **[下载 Geekworm Mail 0.9.0（Windows x64，ZIP）](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.9.0/Geekworm-Mail-0.9.0-win-x64.zip)**
 
-安装和升级前请阅读包内的 `INSTALL.md`。
+安装前请阅读包内的 `INSTALL.md`。
 
 需要 .NET Framework 4.x 和本机 **Windows x64 Node.js 24 或更高版本**。无需另装 SQLite、npm 依赖或 PowerShell。解压后双击 `install.exe`，安装器会检查版本、架构、SQLite 和 FTS5。如果提示缺少兼容环境，请从 [Node.js 官网](https://nodejs.org/en/download) 安装 Windows x64 LTS 版本，保留 Add to PATH，再点击“重新检测”。
 
@@ -33,15 +33,24 @@
 
 **手动安装**　双击 `install.exe`，选择目录并确认，再按[客户端接入指南](packaging/INSTALL.md#接入-codex-或-workbuddy)注册。其他支持本地 stdio 的客户端可用 `geekworm-mail --mcp-config` 获取启动配置。
 
-### 2. 打开邮箱设置
+### 2. 用图形界面配置邮箱
 
-从开始菜单选择“Geekworm Mail → 邮箱设置”，双击安装目录中的 `geekworm-mail.cmd`，或运行 `geekworm-mail --settings`。选择“添加邮箱”，核对服务商预设或自定义服务器，输入邮箱和专用密码，点击“测试连接”，确认后保存。设置窗口只管理账号，打开时不收发邮件。重启已注册的客户端，检查是否能看到九个工具。
+1. **打开设置**　从开始菜单选择 **Geekworm Mail → 邮箱设置**。也可以双击安装目录中的 `geekworm-mail.cmd`，或在新开的命令提示符中运行 `geekworm-mail --settings`。
+2. **添加邮箱**　首次打开时列表可能为空。点击 **添加邮箱**，选择邮箱服务商，例如腾讯企业邮箱、Gmail 或 QQ 邮箱。列表中没有你的服务商时，选择 **自定义**。
+3. **填写登录信息**　输入完整邮箱地址。在 **客户端密码** 中填写邮箱服务商提供的授权码或应用专用密码。请直接在窗口中输入，不要发给 AI。
+4. **核对服务器**　分别核对 **IMAP 收件** 和 **SMTP 发件** 的服务器地址、端口和加密方式。选择自定义时，按服务商提供的参数填写这两行。
+5. **测试并保存**　点击 **测试连接**，分别查看 IMAP 和 SMTP 的登录结果。如果其中一项失败，检查对应的服务器参数和客户端密码。两项都成功后点击 **保存**。测试不会收发邮件，也不会自动保存。保存时由 Windows 加密保管密码。
+6. **管理多个邮箱**　重复上述步骤添加其他账号。选中常用邮箱，点击 **设为默认**，确认“默认”列显示“是”。未指定账号时，Geekworm Mail 会使用默认邮箱。
+
+在主窗口选中已保存的邮箱，点击 **检查连接** 可再次验证登录。点击 **编辑** 可更新设置。邮箱地址及服务器参数不变时，密码留空即可沿用已保存的密码。点击 **打开配置目录** 可找到 `config.json`。
+
+重启已注册的 AI 客户端，检查是否能看到九个邮件工具。
 
 ### 3. 多邮箱与命令行
 
-每个邮箱可使用不同的 IMAP、SMTP 服务器、端口和加密方式。重复添加后选择“设为默认”，也可在 AI 请求中明确指定邮箱。支持密码认证、直接 TLS 和强制 STARTTLS，暂不支持 OAuth 2.0。
+每个邮箱可使用不同的 IMAP、SMTP 服务器、端口和加密方式。可在 AI 请求中明确指定邮箱。支持密码认证、直接 TLS 和强制 STARTTLS，暂不支持 OAuth 2.0。
 
-安装器和首次打开设置时均会补建程序旁缺失的 `config.json`。便携用户可执行 `geekworm-mail --init` 生成腾讯企业邮箱和 Gmail 两个空示例。已有文件不会被覆盖。0.7.x 及更早版本升级后需重新配置，不自动迁移。详见[邮箱配置](packaging/INSTALL.md#邮箱配置)、[常用服务器](packaging/INSTALL.md#常用邮箱服务器速查)和[高级选项](packaging/USAGE.md#多账号和高级配置)。
+安装器和首次打开设置时均会补建程序旁缺失的 `config.json`。便携用户可执行 `geekworm-mail --init` 生成腾讯企业邮箱和 Gmail 两个空示例。已有文件不会被覆盖。详见[邮箱配置](packaging/INSTALL.md#邮箱配置)、[常用服务器](packaging/INSTALL.md#常用邮箱服务器速查)和[高级选项](packaging/USAGE.md#多账号和高级配置)。
 
 ## 使用示例
 
@@ -84,7 +93,7 @@ geekworm-mail search CRC --account a@example.invalid
 - 每个邮箱的客户端密码由 Windows DPAPI 按当前用户加密，分别保存在 `%LOCALAPPDATA%\Geekworm\Mail\credentials\` 下的 `.dpapi` 文件中。GUI 不写入明文密码。手填的 password 会在导入成功后清空。
 - 本地数据保存在 `%LOCALAPPDATA%\Geekworm\Mail`。AI 客户端可能收到你请求的邮件正文和附件，请遵守公司数据处理要求。
 - 发送、保存草稿、移动邮件及修改文件夹前，先核对预览再确认。删除只移至回收站。SMTP 接受邮件不代表最终送达，结果未知时请先核实，避免重复发送。
-- 升级前请断开 MCP，备份旧程序并保留完整的 `config.json`。详见[升级与回退](packaging/INSTALL.md#升级与回退)和[取消注册与卸载](packaging/INSTALL.md#取消注册和卸载)。
+- 请妥善保管 `config.json`。如需移除程序，参阅[取消注册与卸载](packaging/INSTALL.md#取消注册和卸载)。
 
 ## 从源码构建
 
@@ -98,13 +107,13 @@ npm test
 
 ## 可选的 Geekworm Mail Skill
 
-将 [skill/](skill/) 下的全部内容复制到 `%USERPROFILE%\.codex\skills\geekworm-mail`。将 references 下的 profile.example.md 和 signature.example.html 复制到安装后的技能根目录，分别命名为 `profile.md` 和 `signature.html`，替换示例地址、抄送规则和完整落款。升级时保留个人配置和签名。不要填写邮箱密码。
+将 [skill/](skill/) 下的全部内容复制到 `%USERPROFILE%\.codex\skills\geekworm-mail`。将 references 下的 profile.example.md 和 signature.example.html 复制到安装后的技能根目录，分别命名为 `profile.md` 和 `signature.html`，替换示例地址、抄送规则和完整落款。不要填写邮箱密码。
 
 重新打开 Codex，在新对话里输入“$geekworm-mail 拉一下新邮件”。签名由 AI 在预览前合并，单独使用 CLI 或 MCP 时不会自动追加。
 
 ## 项目资料
 
-- [安装与升级](packaging/INSTALL.md) · [使用手册](packaging/USAGE.md)
+- [安装指南](packaging/INSTALL.md) · [使用手册](packaging/USAGE.md)
 - [需求规格](docs/Geekworm-Mail-MCP-V1.0-需求规格说明书.md) · [技术设计与开发计划](docs/Geekworm-Mail-V1.0-技术设计与开发计划.md)
 - [附件验收标准](docs/ACCEPTANCE.md#附件五个场景) · [验收记录](docs/ACCEPTANCE.md)
 - [源码](src/) · [测试](tests/) · [打包脚本](packaging/)

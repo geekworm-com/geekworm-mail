@@ -8,7 +8,7 @@
 
 **[Download Geekworm Mail 0.9.0 (Windows x64, ZIP)](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.9.0/Geekworm-Mail-0.9.0-win-x64.zip)**
 
-Read the included `INSTALL.md` before installing or upgrading.
+Read the included `INSTALL.md` before installing.
 
 Requires .NET Framework 4.x and **Node.js 24 or later for Windows x64**. No separate SQLite, npm package installation or PowerShell is required. Extract the ZIP and double-click `install.exe`. It checks the Node.js version, architecture, SQLite and FTS5. If prompted, install the [Windows x64 LTS release](https://nodejs.org/en/download) with Add to PATH enabled, then click 重新检测 (Retry).
 
@@ -33,15 +33,24 @@ Alternatively, run `start "" /wait ".\install.exe" --silent --register codex` in
 
 **Install manually.** Double-click `install.exe`, confirm the destination and follow the [client registration guide](packaging/INSTALL.md#接入-codex-或-workbuddy). Other local stdio clients can use the settings printed by `geekworm-mail --mcp-config`.
 
-### 2. Open mailbox settings
+### 2. Set up mailboxes in the desktop app
 
-Open Geekworm Mail → 邮箱设置 from the Start menu, double-click `geekworm-mail.cmd` or run `geekworm-mail --settings`. Click 添加邮箱 (Add mailbox), verify the preset or enter custom servers, enter your email and app password, then use 测试连接 (Test connection) and 保存 (Save). Opening the editor does not fetch or send mail. Restart the registered client to discover all nine tools.
+1. **Open settings.** Choose **Geekworm Mail → 邮箱设置** from the Start menu, double-click `geekworm-mail.cmd` in the installation folder, or run `geekworm-mail --settings` in a new Command Prompt.
+2. **Add a mailbox.** The list may be empty on first launch. Click **添加邮箱** (Add mailbox) and choose a provider such as Tencent Exmail, Gmail or QQ Mail. Select **自定义** (Custom) if yours is missing.
+3. **Enter your credentials.** Enter your full email address and the authorization code or app password issued by your provider in **客户端密码** (Client password). Enter it directly in the window and keep it out of AI chats.
+4. **Verify both servers.** Check the host, port and encryption settings for **IMAP 收件** (incoming) and **SMTP 发件** (outgoing). For a custom provider, fill in both rows using its settings.
+5. **Test and save.** Click **测试连接** (Test connection) and review both login results. If either fails, check that server’s settings and your app password. Once both pass, click **保存** (Save). Testing does not fetch mail, send messages or save changes. Windows encrypts the saved password.
+6. **Choose a default.** Repeat the steps for additional accounts. Select the mailbox you use most and click **设为默认** (Set as default). Look for **是** (Yes) in the **默认** column. Geekworm Mail uses this mailbox when no account is specified.
+
+Select a saved mailbox and click **检查连接** (Check connection) to retest it, or **编辑** (Edit) to change its settings. Leave the password blank to reuse it if the address and server settings are unchanged. Click **打开配置目录** (Open configuration folder) to find `config.json`.
+
+Restart your registered AI client and check that all nine mail tools appear.
 
 ### 3. Multiple accounts and CLI setup
 
-Each account has independent IMAP and SMTP hosts, ports, and security settings. Add another mailbox and choose 设为默认 (Set default), or specify an address in your AI request. Password authentication, direct TLS and mandatory STARTTLS are supported. OAuth 2.0 is currently unsupported.
+Each account has independent IMAP and SMTP hosts, ports, and security settings. You can specify a mailbox address in your AI request. Password authentication, direct TLS and mandatory STARTTLS are supported. OAuth 2.0 is currently unsupported.
 
-Installation and opening Settings create a missing `config.json` beside the program. Portable users can run `geekworm-mail --init` to generate empty Tencent Exmail and Gmail examples without overwriting existing settings. When upgrading from 0.7.x or earlier, configure your mailboxes again. There is no automatic migration. See [account setup](packaging/INSTALL.md#邮箱配置) and [advanced options](packaging/USAGE.md#多账号和高级配置) (Chinese).
+Installation and opening Settings create a missing `config.json` beside the program. Portable users can run `geekworm-mail --init` to generate empty Tencent Exmail and Gmail examples without overwriting existing settings. See [account setup](packaging/INSTALL.md#邮箱配置) and [advanced options](packaging/USAGE.md#多账号和高级配置) (Chinese).
 
 ## Examples
 
@@ -84,7 +93,7 @@ geekworm-mail search CRC --account a@example.invalid
 - Windows DPAPI protects each app password for the current Windows user. Each account has a separate `.dpapi` file under `%LOCALAPPDATA%\Geekworm\Mail\credentials\`. The GUI never writes plaintext passwords to JSON. A successful import clears any manually entered password fields.
 - Local data lives in `%LOCALAPPDATA%\Geekworm\Mail`. Your AI client may receive requested mail and attachments. Follow your organization's data handling policies.
 - Review the preview before confirming a send, draft, move, or folder change. Deleting a message moves it to Trash. SMTP acceptance does not guarantee delivery. Verify uncertain outcomes before resubmitting.
-- Disconnect MCP, back up the old program, and keep your complete `config.json` when upgrading. See [upgrades and rollback](packaging/INSTALL.md#升级与回退) and [unregistering and uninstalling](packaging/INSTALL.md#取消注册和卸载).
+- Keep `config.json` safe. To remove the program, see [unregistering and uninstalling](packaging/INSTALL.md#取消注册和卸载).
 
 ## Build from source
 
@@ -98,7 +107,7 @@ npm test
 
 ## Optional Geekworm Mail skill
 
-Copy the contents of [skill/](skill/) into `%USERPROFILE%\.codex\skills\geekworm-mail`. Copy profile.example.md and signature.example.html from references to the installed skill root as `profile.md` and `signature.html`. Set your account, CC rules and full sign-off. Preserve your profile and signature on upgrades and keep credentials out of them.
+Copy the contents of [skill/](skill/) into `%USERPROFILE%\.codex\skills\geekworm-mail`. Copy profile.example.md and signature.example.html from references to the installed skill root as `profile.md` and `signature.html`. Set your account, CC rules and full sign-off. Keep credentials out of these files.
 
 Restart Codex and try “$geekworm-mail list new mail” in a fresh chat. The assistant adds the signature before preview. Direct CLI and MCP calls leave the body unchanged.
 
