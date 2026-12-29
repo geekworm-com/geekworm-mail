@@ -1,9 +1,9 @@
 {
   "name": "geekworm-mail",
-  "version": "0.7.0",
+  "version": "0.9.0",
   "scripts": {
     "build": "tsc --noEmit && node packaging/build.cjs",
-    "test": "npm run build && node tests/registration.mjs && node tests/run.mjs && node tests/sync.mjs && node tests/sync.mjs --lite"
+    "test": "npm run build && node tests/runtime.mjs && node tests/registration.mjs && node tests/settings.mjs && node tests/run.mjs && node tests/sync.mjs"
   },
   "type": "commonjs",
   "devDependencies": {
@@ -19,7 +19,6 @@
     "libqp": "3.0.2",
     "mailparser": "3.15.16",
     "markdown-it": "15.2.2",
-    "node-win-x64": "26.15.1",
     "nodemailer": "11.4.1",
     "smol-toml": "1.9.1",
     "typescript": "5.9.3",

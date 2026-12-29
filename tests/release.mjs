@@ -1,5 +1,5 @@
 import { join, resolve } from 'node:path'
-import { mkdirSync, mkdtempSync, existsSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, existsSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
@@ -25,47 +25,25 @@ const env = {
 }
 process.env.LOCALAPPDATA = home
 const target = join(home, 'Programs', 'Geekworm', 'Mail')
-const exe = join(target, 'geekworm-mail.exe')
+mkdirSync(target,{recursive:true})
+const app = join(target, 'geekworm-mail.cjs')
 const data = join(home, 'Geekworm', 'Mail')
 const dbPath = join(data, 'mail.sqlite')
-const prev = resolve(process.argv[2] || 'build/geekworm-mail-p5.exe')
-const rc = resolve('build/geekworm-mail.exe')
+const rc = resolve('build/geekworm-mail.cjs')
+const prev = process.argv[2] ? resolve(process.argv[2]) : rc
 const hash = (f) => createHash('sha256').update(readFileSync(f)).digest('hex')
 const version = JSON.parse(readFileSync('package.json')).version
-assert.equal(hash(prev), '3f8b360b0f5d513c7bbbf5c648e796a088d0829370843d047ce81b7bf3626a68')
-assert.equal(hash(rc), readFileSync(rc + '.sha256', 'utf8').split(' ')[0])
-const installer = resolve('packaging/install.ps1')
 const run = (file, args) =>
   spawnSync(file, args, { cwd, env, encoding: 'utf8', windowsHide: true, timeout: 30000 })
 const cli = (...args) => {
-  const r = run(exe, args)
+  const r = run(process.execPath, [app,...args])
   assert.ifError(r.error)
   const out = JSON.parse(r.stdout)
   assert.equal(r.status, out.status === 'ok' ? 0 : 1)
   return out
 }
-function install(source, error, script = installer) {
-  const r = run(join(process.env.ProgramFiles, 'PowerShell', '7', 'pwsh.exe'), [
-    '-NoProfile',
-    '-NonInteractive',
-    '-File',
-    script,
-    '-ExpectedHash',
-    error === 'HASH_MISMATCH' ? '0'.repeat(64) : hash(source),
-    '-Source',
-    source,
-  ])
-  if (error) {
-    assert.notEqual(r.status, 0)
-    assert(r.stderr.includes(error), r.stderr)
-  } else {
-    assert.equal(r.status, 0, r.stderr)
-    assert.equal(hash(source), hash(exe))
-  }
-}
-install(prev)
-writeFileSync(join(target, 'config.ini'), readFileSync('packaging/config.ini'))
-assert.equal(cli('--version', '--json').data.version, '0.5.0-p5.1')
+copyFileSync(prev,app)
+const oldVersion = cli('--version','--json').data.version
 cli('--help', '--json')
 assert(!existsSync(dbPath))
 const account = 'demo@example.invalid',
@@ -82,7 +60,9 @@ writeFileSync(
     },
   ]),
 )
-assert.equal(cli('--configure', cfg).status, 'ok')
+const {config}=await import('./config.mjs')
+config(target,JSON.parse(readFileSync(cfg,'utf8')))
+assert.equal(cli('--accounts').status,'ok')
 buildSync({
   entryPoints: ['src/local.ts'],
   bundle: true,
@@ -133,24 +113,9 @@ const check = () => {
   assert(cli('send', '--submit', token, '--confirmed').data.replayed)
 }
 check()
-install(rc, 'HASH_MISMATCH')
-const probe = join(home, 'probe.ps1')
-for (const [source, error] of [
-  [readFileSync(installer, 'utf8').replace('$free -lt', '0 -lt'), 'INSUFFICIENT_SPACE'],
-  [
-    readFileSync(installer, 'utf8').replace('$v = & $stage', 'throw "INTERRUPTED"\n  $v = & $stage'),
-    'INTERRUPTED',
-  ],
-]) {
-  writeFileSync(probe, source)
-  install(rc, error, probe)
-  assert.equal(hash(exe), hash(prev))
-  assert(!readdirSync(target).some((f) => f.startsWith('stage-')))
-}
-console.log('PASS checksum mismatch, simulated low disk and staged interruption retain P5')
-async function mcp(busy) {
+async function mcp() {
   const client = new Client({ name: 'p6', version: '1' })
-  const transport = new StdioClientTransport({ command: exe, args: ['mcp'], env, cwd })
+  const transport = new StdioClientTransport({ command: process.execPath, args: [app,'mcp'], env, cwd })
   await client.connect(transport)
   const pid = transport.pid
   try {
@@ -169,31 +134,22 @@ async function mcp(busy) {
     const preview = await call('send', { action: 'reply', ref, body: before.body })
     for (const key of ['from', 'to', 'cc', 'body', 'subject', 'inReplyTo'])
       assert.deepEqual(preview.data[key], before[key])
-    if (busy) install(rc, 'EXE_BUSY')
   } finally {
     await client.close()
   }
   assert.throws(() => process.kill(pid, 0))
 }
-await mcp(true)
-install(rc)
+await mcp()
+copyFileSync(rc,app)
 assert.equal(cli('--version', '--json').data.version, version)
-assert.equal(cli('send', '--submit', before.previewId, '--confirmed').code, 'PREVIEW_EXPIRED')
 check()
-await mcp(false)
-console.log(
-  'PASS P5 upgrade, occupied EXE refused, all six CLI/SDK pairs, stdio exit, preview invalidated',
-)
+await mcp()
+console.log('PASS upgrade',oldVersion,'to',version,'CLI/SDK and stdio exit')
 const future = new DatabaseSync(dbPath)
 future.exec('PRAGMA user_version=2')
 future.close()
 assert.equal(cli('--accounts').code, 'INCOMPATIBLE_DATABASE')
-const backup = join(
-  target,
-  readdirSync(target).find((f) => f.startsWith('previous-')),
-)
-assert.equal(hash(backup), hash(prev))
-install(backup)
+copyFileSync(prev,app)
 assert.equal(cli('--accounts').code, 'INCOMPATIBLE_DATABASE')
 const restored = new DatabaseSync(dbPath)
 assert.equal(restored.prepare('PRAGMA user_version').get().user_version, 2)

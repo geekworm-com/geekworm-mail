@@ -22,14 +22,20 @@ class InstallerTests
             Assert(args[1] == "--silent" && args[2] == "--dir" && args[3] == root + " target");
             return Install.Run(args.Skip(1).ToArray(), root, (key, path, kind) => {
                 Assert(path.Split(';').Contains(args[3]));
-            });
+            }, null);
         }
-        foreach (bool lite in new[] { false, true }) {
-            string source = Path.Combine(root, lite ? "Lite" : "Standalone");
+        var missing=Install.Detect(new[]{root});
+        Assert(missing.code=="NODE_NOT_FOUND" && !missing.node.installed);
+        using(var form=Install.Guide(missing)) {
+            Click(form,"重新检测");
+            Assert(form.DialogResult==DialogResult.Retry);
+        }
+        {
+            string source = Path.Combine(root, "Package");
             string dest = Install.Destination(source + " 安装 测试");
-            string program = lite ? "geekworm-mail.cjs" : "geekworm-mail.exe";
+            string program = "geekworm-mail.cjs";
             Directory.CreateDirectory(source);
-            using (var form = Install.InstallerWindow(source, lite)) {
+            using (var form = Install.InstallerWindow(source)) {
                 Control target = form.Controls["target"];
                 string suggested = target.Text;
                 Assert(suggested == Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -44,30 +50,38 @@ class InstallerTests
                 Click(form, "取消");
                 Assert(form.DialogResult == DialogResult.Cancel && !Directory.Exists(dest));
             }
-            foreach (string name in new[] { program, "install.exe", "config.ini", "INSTALL.md" })
+            foreach (string name in new[] { program, "install.exe", "INSTALL.md" })
                 File.WriteAllText(Path.Combine(source, name), "first");
-            if (lite) File.WriteAllText(Path.Combine(source, "geekworm-mail.cmd"), "launcher");
+            File.WriteAllText(Path.Combine(source, "geekworm-mail.cmd"), "launcher");
             File.WriteAllText(Path.Combine(source, "extra.txt"), "skip");
             string path = "existing";
             Action save = delegate { path = Install.AppendPath(path, dest, false); };
-            Install.Deploy(source, dest, lite, save);
+            Install.Deploy(source, dest, save);
             Assert(!File.Exists(Path.Combine(dest, "extra.txt")));
-            Assert(File.Exists(Path.Combine(dest, "geekworm-mail.cmd")) == lite);
-            string config = Path.Combine(dest, "config.ini"), app = Path.Combine(dest, program);
-            Assert(File.ReadAllText(config) == "first");
+            Assert(File.Exists(Path.Combine(dest, "geekworm-mail.cmd")));
+            string config = Path.Combine(dest, "config.json"), app = Path.Combine(dest, program);
+            Assert(File.ReadAllText(config).Contains("accounts"));
             File.WriteAllText(config, "personal");
             File.WriteAllText(Path.Combine(source, program), "upgrade");
             try {
-                Install.Deploy(source, dest, lite, delegate { throw new IOException("PATH locked"); });
+                Install.Deploy(source, dest, delegate { throw new IOException("PATH locked"); });
                 throw new Exception("Expected failure");
             } catch (IOException e) { Assert(e.Message == "PATH locked"); }
             Assert(File.ReadAllText(app) == "first" && File.ReadAllText(config) == "personal");
-            Install.Deploy(source, dest, lite, save);
-            Install.Deploy(dest, dest, lite, save);
+            Install.Deploy(source, dest, save);
+            Install.Deploy(dest, dest, save);
             Assert(path == "existing;" + dest && File.ReadAllText(app) == "upgrade" && File.ReadAllText(config) == "personal");
-            File.WriteAllText(Path.Combine(dest, lite ? "geekworm-mail.exe" : "geekworm-mail.cjs"), "other");
+            var menu = Path.Combine(root,"menu");
+            Install.Menu(menu,dest,false);
+            string menuDir=Path.Combine(menu,"Geekworm Mail");
+            Assert(Directory.GetFiles(menuDir,"*.lnk").Length==2);
+            Install.Menu(menu,source,true);
+            Assert(Directory.GetFiles(menuDir,"*.lnk").Length==2);
+            Install.Menu(menu,dest,true);
+            Assert(!Directory.Exists(menuDir));
+            File.WriteAllText(Path.Combine(dest, "geekworm-mail.exe"), "other");
             try {
-                Install.Deploy(source, dest, lite, delegate { throw new Exception("unexpected PATH change"); });
+                Install.Deploy(source, dest, delegate { throw new Exception("unexpected PATH change"); });
                 throw new Exception("Mixed editions accepted");
             } catch (InvalidOperationException) { }
             Console.WriteLine("PASS installer dialog, copy, upgrade, rollback, same path, edition conflict " + program);

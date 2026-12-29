@@ -1,4 +1,4 @@
-const proc=require("child_process").spawn(process.argv[2],["mcp"],{windowsHide:true})
+const proc=require("child_process").spawn(process.execPath,[process.argv[2],"mcp"],{windowsHide:true})
 const watch=(input,output)=>require("readline").createInterface({input}).on('line',line=>{
  const msg=JSON.parse(line)
  require("fs").appendFileSync(process.env.LOCALAPPDATA+"/methods.txt",String(msg.method||msg.result?.tools?.map(t=>t.name)||"response")+"\n")

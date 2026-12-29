@@ -1,29 +1,27 @@
 # Geekworm Mail
 
-**简体中文** · [English](README.en.md) · [下载 Windows 版本](https://github.com/geekworm-com/geekworm-mail/releases)
+**简体中文** · [English](README.en.md) · [最新版本](https://github.com/geekworm-com/geekworm-mail/releases/latest) · [安装指南](packaging/INSTALL.md)
 
-Geekworm Mail 是一款运行在 Windows 上的本地邮件工具。你可以在**支持本地 MCP（stdio）的 AI 客户端**里用自然语言处理邮件，也可以直接使用命令行。
+**Geekworm Mail 是 Windows 上的本地邮件 MCP Server 和命令行工具（CLI）。** 在 Codex、WorkBuddy 或其他支持本地 MCP（stdio）的客户端里用自然语言处理邮件，也能直接运行命令，用脚本读取 JSON 结果。两种方式共用同一套邮箱配置和缓存。
 
-- **查收与搜索**　按需拉取新邮件，在本地搜索已同步的主题和正文，按邮件引用关系查看往来记录。
-- **回复与整理**　下载附件和内嵌图片，预览回复、保存服务器草稿、发送邮件，或将邮件移到指定文件夹。
-- **一次安装，多端共用**　同一 Windows 用户下的多个客户端共用邮箱配置、邮件缓存和附件。打开客户端不会自动收取邮件。
+## 下载 Windows x64 版
+
+在 [GitHub Releases](https://github.com/geekworm-com/geekworm-mail/releases/latest) 查看最新发布包。本文对应 `Geekworm-Mail-0.9.0-win-x64.zip`，其他版本请参照包内说明。
+
+需要 .NET Framework 4.x 和本机 **Windows x64 Node.js 24 或更高版本**。无需另装 SQLite、npm 依赖或 PowerShell。解压后双击 `install.exe`，安装器会检查版本、架构、SQLite 和 FTS5。如果提示缺少兼容环境，请从 [Node.js 官网](https://nodejs.org/en/download) 安装 Windows x64 LTS 版本，保留 Add to PATH，再点击“重新检测”。
+
+## 核心特性
+
+- **按需同步与全文搜索**　用 IMAP 增量收取邮件，用 SQLite FTS5 在本地搜索已同步的主题和正文。启动客户端不会自动收信，默认保留未读状态。
+- **会话追踪与副本识别**　按邮件引用串联当前账号可见的往来，提示缺失或有歧义的引用。原始 Message-ID 缺失或无效时，用 SHA-256 内容指纹识别可能相同的副本，指纹不用于推断回复关系。
+- **附件与回复**　下载附件、内嵌图片和原始 EML，直接附加本地文件。可保存服务器草稿，或预览并确认后通过 SMTP 发信。
+- **多账号共用一套安装**　同一 Windows 用户可在多个客户端间共用账号和缓存。无需单独部署数据库或后台服务。
 
 ## 快速开始
 
-### 1. 下载并解压
+### 1. 选择安装方式
 
-在 [Releases](https://github.com/geekworm-com/geekworm-mail/releases) 的 Assets 中选择一个 ZIP。**不确定选哪个时，下载独立版。**
-
-| 版本 | 运行环境 | 双击检查邮箱 |
-| --- | --- | --- |
-| 独立版 `standalone` | 内置 Node.js | `geekworm-mail.exe` |
-| 轻量版 `lite` | 需已安装 Windows x64 Node.js 24 或更高版本 | `geekworm-mail.cmd` |
-
-两版功能相同，均需 Windows x64 和 .NET Framework 4.x，无需 PowerShell 或 npm。
-
-### 2. 选择安装方式
-
-将 ZIP 解压到单独目录。0.7.0 起，两个版本都包含 [INSTALL.md](packaging/INSTALL.md)。安装和注册无需提供邮箱密码。
+发布包随附 [INSTALL.md](packaging/INSTALL.md)。安装和注册无需提供邮箱密码。
 
 **让 AI 安装**　把解压后 `INSTALL.md` 的本机路径发给 Codex 或 WorkBuddy，例如：
 
@@ -33,13 +31,17 @@ Geekworm Mail 是一款运行在 Windows 上的本地邮件工具。你可以在
 
 **手动安装**　双击 `install.exe`，选择目录并确认，再按[客户端接入指南](packaging/INSTALL.md#接入-codex-或-workbuddy)注册。其他支持本地 stdio 的客户端可用 `geekworm-mail --mcp-config` 获取启动配置。
 
-### 3. 配置邮箱并开始使用
+### 2. 打开邮箱设置
 
-请自己在安装目录填写 [config.ini](packaging/config.ini)，双击启动文件检查登录。支持 IMAP 和 SMTP 密码认证、直接 TLS 和 STARTTLS，暂不支持 OAuth 2.0。参见[邮箱配置](packaging/INSTALL.md#邮箱配置)和[常用服务器地址及 Gmail 示例](packaging/INSTALL.md#常用邮箱服务器速查)。
+从开始菜单选择“Geekworm Mail → 邮箱设置”，双击安装目录中的 `geekworm-mail.cmd`，或运行 `geekworm-mail --settings`。选择“添加邮箱”，核对服务商预设或自定义服务器，输入邮箱和专用密码，点击“测试连接”，确认后保存。设置窗口只管理账号，打开时不收发邮件。重启已注册的客户端，检查是否能看到九个工具。
 
-重启已注册的客户端，检查是否能看到 9 个邮件工具。
+### 3. 多邮箱与命令行
 
-连接后，可以试试这几种问法。
+每个邮箱可使用不同的 IMAP、SMTP 服务器、端口和加密方式。重复添加后选择“设为默认”，也可在 AI 请求中明确指定邮箱。支持密码认证、直接 TLS 和强制 STARTTLS，暂不支持 OAuth 2.0。
+
+安装器和首次打开设置时均会补建程序旁缺失的 `config.json`。便携用户可执行 `geekworm-mail --init` 生成腾讯企业邮箱和 Gmail 两个空示例。已有文件不会被覆盖。0.7.x 及更早版本升级后需重新配置，不自动迁移。详见[邮箱配置](packaging/INSTALL.md#邮箱配置)、[常用服务器](packaging/INSTALL.md#常用邮箱服务器速查)和[高级选项](packaging/USAGE.md#多账号和高级配置)。
+
+## 使用示例
 
 > 拉一下收件箱的新邮件，按时间倒序列出。
 >
@@ -52,10 +54,13 @@ Geekworm Mail 是一款运行在 Windows 上的本地邮件工具。你可以在
 无需 AI 客户端。以下命令依次查看帮助、查询同步状态、拉取新邮件和搜索本地缓存。
 
 ```cmd
-geekworm-mail --help
+geekworm-mail --help --json
+geekworm-mail --accounts
+geekworm-mail --check --account a@example.invalid
 geekworm-mail sync status
 geekworm-mail search --latest
 geekworm-mail search X1017 CRC --match all
+geekworm-mail search CRC --account a@example.invalid
 ```
 
 ## 工具一览
@@ -74,9 +79,10 @@ geekworm-mail search X1017 CRC --match all
 
 ## 数据与操作安全
 
+- 每个邮箱的客户端密码由 Windows DPAPI 按当前用户加密，分别保存在 `%LOCALAPPDATA%\Geekworm\Mail\credentials\` 下的 `.dpapi` 文件中。GUI 不写入明文密码。手填的 password 会在导入成功后清空。
 - 本地数据保存在 `%LOCALAPPDATA%\Geekworm\Mail`。AI 客户端可能收到你请求的邮件正文和附件，请遵守公司数据处理要求。
 - 发送、保存草稿、移动邮件及修改文件夹前，先核对预览再确认。删除只移至回收站。SMTP 接受邮件不代表最终送达，结果未知时请先核实，避免重复发送。
-- 升级前请断开 MCP，备份旧程序并保留完整的 `config.ini`。详见[升级与回退](packaging/INSTALL.md#升级与回退)和[取消注册与卸载](packaging/INSTALL.md#取消注册和卸载)。
+- 升级前请断开 MCP，备份旧程序并保留完整的 `config.json`。详见[升级与回退](packaging/INSTALL.md#升级与回退)和[取消注册与卸载](packaging/INSTALL.md#取消注册和卸载)。
 
 ## 从源码构建
 
@@ -100,3 +106,7 @@ npm test
 - [需求规格](docs/Geekworm-Mail-MCP-V1.0-需求规格说明书.md) · [技术设计与开发计划](docs/Geekworm-Mail-V1.0-技术设计与开发计划.md)
 - [附件验收标准](docs/ACCEPTANCE.md#附件五个场景) · [验收记录](docs/ACCEPTANCE.md)
 - [源码](src/) · [测试](tests/) · [打包脚本](packaging/)
+
+## 许可证
+
+本项目采用 [MIT 许可证](LICENSE)。运行 `geekworm-mail --licenses` 查看第三方许可声明。

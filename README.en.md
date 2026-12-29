@@ -1,29 +1,27 @@
 # Geekworm Mail
 
-[简体中文](README.md) · **English** · [Windows downloads](https://github.com/geekworm-com/geekworm-mail/releases)
+[简体中文](README.md) · **English** · [Latest release](https://github.com/geekworm-com/geekworm-mail/releases/latest) · [Installation guide](packaging/INSTALL.md)
 
-Geekworm Mail is a local email tool for Windows. Use natural language in an **AI client that supports local MCP servers over stdio**, or work directly from the command line.
+**Geekworm Mail is a local email MCP server and command-line tool (CLI) for Windows.** Work in natural language with Codex, WorkBuddy, or any client that supports local MCP over stdio. You can also run commands directly and use JSON results in scripts. Both modes share the same accounts and cache.
 
-- **Find mail.** Fetch new messages on demand, search cached subjects and bodies, and follow conversations using message references.
-- **Reply and organize.** Download attachments and inline images, preview replies, save drafts to the server, send mail, and move messages between folders.
-- **Share one installation.** Clients running under the same Windows user share accounts, cached mail, and attachments. Opening a client does not trigger a sync.
+## Download for Windows x64
+
+See [GitHub Releases](https://github.com/geekworm-com/geekworm-mail/releases/latest) for the latest published ZIP. This guide covers `Geekworm-Mail-0.9.0-win-x64.zip`. For other releases, follow the guide in the archive.
+
+Requires .NET Framework 4.x and **Node.js 24 or later for Windows x64**. No separate SQLite, npm package installation or PowerShell is required. Extract the ZIP and double-click `install.exe`. It checks the Node.js version, architecture, SQLite and FTS5. If prompted, install the [Windows x64 LTS release](https://nodejs.org/en/download) with Add to PATH enabled, then click 重新检测 (Retry).
+
+## Key features
+
+- **On-demand sync and full-text search.** Fetch new mail over IMAP and search cached subjects and bodies locally with SQLite FTS5. Opening a client does not fetch mail. Reading preserves unread status by default.
+- **Threads and duplicate detection.** Follow references within the selected account and see missing or ambiguous links. If a Message-ID is missing or invalid, a SHA-256 fingerprint helps identify possible copies without inferring reply relationships.
+- **Attachments and replies.** Download attachments, inline images, and original EML files. Attach local files, save drafts to the server, or preview and confirm before sending via SMTP.
+- **Multiple accounts, one installation.** Clients running under the same Windows user share accounts and cached mail. No separate database server or background service is required.
 
 ## Quick start
 
-### 1. Download and extract
+### 1. Choose how to install
 
-Choose one ZIP under Assets on the [Releases page](https://github.com/geekworm-com/geekworm-mail/releases). **If unsure, choose Standalone.**
-
-| Edition | Runtime | Double-click to check your account |
-| --- | --- | --- |
-| `standalone` | Bundled Node.js | `geekworm-mail.exe` |
-| `lite` | Requires Windows x64 Node.js 24 or later | `geekworm-mail.cmd` |
-
-Both editions offer the same features and require Windows x64 and .NET Framework 4.x. Neither requires PowerShell or npm.
-
-### 2. Choose how to install
-
-Extract the ZIP to a separate folder. Starting with 0.7.0, both editions include [INSTALL.md](packaging/INSTALL.md). Installation and registration do not require mailbox credentials.
+The ZIP includes [INSTALL.md](packaging/INSTALL.md). Installation and registration do not require mailbox credentials.
 
 **Ask an AI client to install.** Provide the local path to the extracted guide and specify your client.
 
@@ -33,13 +31,17 @@ Alternatively, run `start "" /wait ".\install.exe" --silent --register codex` in
 
 **Install manually.** Double-click `install.exe`, confirm the destination and follow the [client registration guide](packaging/INSTALL.md#接入-codex-或-workbuddy). Other local stdio clients can use the settings printed by `geekworm-mail --mcp-config`.
 
-### 3. Connect your mailbox
+### 2. Open mailbox settings
 
-Edit [config.ini](packaging/config.ini) yourself in the destination folder, then double-click the launcher to check your login. IMAP and SMTP password authentication, direct TLS and STARTTLS are supported. OAuth 2.0 is currently unsupported. See [mailbox setup](packaging/INSTALL.md#邮箱配置) and [provider settings including Gmail](packaging/INSTALL.md#常用邮箱服务器速查).
+Open Geekworm Mail → 邮箱设置 from the Start menu, double-click `geekworm-mail.cmd` or run `geekworm-mail --settings`. Click 添加邮箱 (Add mailbox), verify the preset or enter custom servers, enter your email and app password, then use 测试连接 (Test connection) and 保存 (Save). Opening the editor does not fetch or send mail. Restart the registered client to discover all nine tools.
 
-Restart your registered client and verify that it discovers all nine tools.
+### 3. Multiple accounts and CLI setup
 
-Try these requests after connecting.
+Each account has independent IMAP and SMTP hosts, ports, and security settings. Add another mailbox and choose 设为默认 (Set default), or specify an address in your AI request. Password authentication, direct TLS and mandatory STARTTLS are supported. OAuth 2.0 is currently unsupported.
+
+Installation and opening Settings create a missing `config.json` beside the program. Portable users can run `geekworm-mail --init` to generate empty Tencent Exmail and Gmail examples without overwriting existing settings. When upgrading from 0.7.x or earlier, configure your mailboxes again. There is no automatic migration. See [account setup](packaging/INSTALL.md#邮箱配置) and [advanced options](packaging/USAGE.md#多账号和高级配置) (Chinese).
+
+## Examples
 
 > List new inbox messages, newest first.
 >
@@ -52,10 +54,13 @@ Try these requests after connecting.
 No AI client is required. These commands show help, check sync status, fetch new mail, and search the local cache.
 
 ```cmd
-geekworm-mail --help
+geekworm-mail --help --json
+geekworm-mail --accounts
+geekworm-mail --check --account a@example.invalid
 geekworm-mail sync status
 geekworm-mail search --latest
 geekworm-mail search X1017 CRC --match all
+geekworm-mail search CRC --account a@example.invalid
 ```
 
 ## Tools
@@ -74,9 +79,10 @@ geekworm-mail search X1017 CRC --match all
 
 ## Data and safety
 
+- Windows DPAPI protects each app password for the current Windows user. Each account has a separate `.dpapi` file under `%LOCALAPPDATA%\Geekworm\Mail\credentials\`. The GUI never writes plaintext passwords to JSON. A successful import clears any manually entered password fields.
 - Local data lives in `%LOCALAPPDATA%\Geekworm\Mail`. Your AI client may receive requested mail and attachments. Follow your organization's data handling policies.
 - Review the preview before confirming a send, draft, move, or folder change. Deleting a message moves it to Trash. SMTP acceptance does not guarantee delivery. Verify uncertain outcomes before resubmitting.
-- Disconnect MCP, back up the old program, and keep your complete `config.ini` when upgrading. See [upgrades and rollback](packaging/INSTALL.md#升级与回退) and [unregistering and uninstalling](packaging/INSTALL.md#取消注册和卸载).
+- Disconnect MCP, back up the old program, and keep your complete `config.json` when upgrading. See [upgrades and rollback](packaging/INSTALL.md#升级与回退) and [unregistering and uninstalling](packaging/INSTALL.md#取消注册和卸载).
 
 ## Build from source
 
@@ -100,3 +106,7 @@ Restart Codex and try “$geekworm-mail list new mail” in a fresh chat. The as
 - [Requirements](docs/Geekworm-Mail-MCP-V1.0-需求规格说明书.md) · [Technical design](docs/Geekworm-Mail-V1.0-技术设计与开发计划.md)
 - [Attachment checks](docs/ACCEPTANCE.md#附件五个场景) · [Acceptance records](docs/ACCEPTANCE.md)
 - [Source](src/) · [Tests](tests/) · [Packaging](packaging/)
+
+## License
+
+Released under the [MIT License](LICENSE). Run `geekworm-mail --licenses` for third-party notices.

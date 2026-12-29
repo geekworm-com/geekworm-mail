@@ -8,7 +8,8 @@
 *.eml
 *.dpapi
 /accounts*.json
-/config.ini
+config.json
+config.json.*
 .env
 .env.*
 *.pem
@@ -17,6 +18,5 @@
 *.zip
 *.exe
 *.ini
-!packaging/config.ini
 /skill/profile.md
 /skill/signature.*

@@ -1,3 +1,0 @@
-[mcp_servers.geekworm_mail]
-command = 'node'
-args = ['D:\Geekworm-Mail\geekworm-mail.cjs', 'mcp']

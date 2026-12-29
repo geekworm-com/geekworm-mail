@@ -1,3 +1,4 @@
+using System.Web.Script.Serialization;
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -29,50 +30,116 @@ internal static class Install
         return updated;
     }
 
-    static string CheckNode(out string node)
-    {
-        const string hint = "请安装 Windows x64 Node.js 24 或更高版本并加入 PATH，或使用独立版。";
-        foreach (string entry in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
-        {
-            string dir = entry.Trim().Trim('"');
-            if (dir.Length < 3 || dir[1] != ':' || dir[2] != '\\') continue;
-            string path = Path.Combine(dir, "node.exe");
-            if (!File.Exists(path)) continue;
-            var info = FileVersionInfo.GetVersionInfo(path);
-            bool x64 = false;
-            using (var reader = new BinaryReader(File.OpenRead(path)))
-            {
-                if (reader.BaseStream.Length >= 64 && reader.ReadUInt16() == 0x5a4d)
-                {
-                    reader.BaseStream.Position = 60;
-                    uint offset = reader.ReadUInt32();
-                    if (offset <= reader.BaseStream.Length - 6)
-                    {
-                        reader.BaseStream.Position = offset;
-                        x64 = reader.ReadUInt32() == 0x4550 && reader.ReadUInt16() == 0x8664;
+    const string Download = "https://nodejs.org/en/download";
+    internal class RuntimeInfo {
+        public string code {get;set;}
+        public NodeInfo node {get;set;}
+        public string status { get { return code=="OK" ? "ok" : "error"; } }
+        public string message { get {
+            switch(code) {
+                case "OK": return "Node.js " + node.version + " x64 · SQLite / FTS5 正常";
+                case "NODE_ARCH": return "需要 Windows x64 版本的 Node.js。";
+                case "NODE_VERSION": return "Node.js 版本过低，最低要求为 24。";
+                case "NODE_NOT_FOUND": return "找不到 Node.js。";
+                case "SQLITE_MISSING": return "无法使用 Node.js 内置 SQLite。";
+                case "FTS5_MISSING": return "SQLite 不支持 FTS5 全文索引。";
+                default: return "无法运行 node.exe，请检查文件、权限和安装路径。";
+            }
+        }}
+    }
+    internal class NodeInfo {
+        public bool installed {get;set;}
+        public string path {get;set;}
+        public string version {get;set;}
+        public string architecture {get;set;}
+        public bool sqlite {get;set;}
+        public bool fts5 {get;set;}
+    }
+    static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
+    static IEnumerable<string> Locations() {
+        foreach (var scope in new[]{EnvironmentVariableTarget.Process,EnvironmentVariableTarget.Machine,EnvironmentVariableTarget.User})
+            foreach(string part in (Environment.GetEnvironmentVariable("PATH",scope)??"").Split(';'))
+                yield return Environment.ExpandEnvironmentVariables(part.Trim().Trim('"'));
+        yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"nodejs");
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        yield return Path.Combine(local,"Programs","nodejs");
+        yield return Path.Combine(local,"nodejs");
+    }
+    internal static RuntimeInfo Detect(IEnumerable<string> dirs) {
+        RuntimeInfo first = null;
+        foreach(var dir in dirs.Distinct(StringComparer.OrdinalIgnoreCase)) {
+            if(dir.Length<3 || dir[1]!=':' || dir[2]!='\\' || dir.IndexOfAny(Path.GetInvalidPathChars())>=0) continue;
+            string path = Path.Combine(dir,"node.exe");
+            if(!File.Exists(path)) continue;
+            var result = new RuntimeInfo {code="NODE_INVALID",node=new NodeInfo{path=path}};
+            try {
+                var meta=FileVersionInfo.GetVersionInfo(path);
+                if((meta.ProductName??"").StartsWith("Node.js",StringComparison.OrdinalIgnoreCase)) {
+                    result.node.installed=true;
+                    result.node.version=meta.FileVersion;
+                    if(meta.FileMajorPart<24) result.code="NODE_VERSION";
+                    else {
+                        using(var resource = new StreamReader(typeof(Install).Assembly.GetManifestResourceStream("probe"))) {
+                            string js=resource.ReadToEnd()+"\nprocess.stdout.write(JSON.stringify(inspectMailRuntime()))";
+                            var start=new ProcessStartInfo(path,"--no-warnings -e \""+js+"\""){
+                                UseShellExecute=false, CreateNoWindow=true, WorkingDirectory=dir,
+                                RedirectStandardOutput=true, RedirectStandardError=true, StandardOutputEncoding=System.Text.Encoding.UTF8
+                            };
+                            using(var child=Process.Start(start)){
+                                child.BeginErrorReadLine();
+                                var output=child.StandardOutput.ReadToEndAsync();
+                                if(!child.WaitForExit(7000)) child.Kill();
+                                else if(child.ExitCode==0 && output.Wait(1000)){
+                                    var detected=Json.Deserialize<RuntimeInfo>(output.Result);
+                                    if(detected!=null && detected.node!=null) {
+                                        result=detected;
+                                        result.node.path=Path.GetFullPath(path);
+                                        if(result.code=="OK") return result;
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-            }
-            string version = "Node.js " + (info.FileVersion ?? "版本未知") + (x64 ? " x64" : " 非 x64");
-            if (!x64 || info.FileMajorPart < 24 || !(info.ProductName ?? "").StartsWith("Node.js"))
-                throw new InvalidOperationException(path + "\n" + version + " 不兼容。\n" + hint);
-            node = path;
-            return version + "\n";
+            } catch(Exception) { /* Continue with other installations. */ }
+            if(first==null || !first.node.installed) first=result;
         }
-        throw new InvalidOperationException("PATH 中找不到 node.exe。\n" + hint);
+        return first??new RuntimeInfo{code="NODE_NOT_FOUND",node=new NodeInfo()};
     }
-
+    internal static Form Guide(RuntimeInfo result) {
+        var form=new Form {Text="Geekworm Mail · Node.js 安装指引", StartPosition=FormStartPosition.CenterScreen,
+            FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, AutoScaleMode=AutoScaleMode.Font,
+            ClientSize=new System.Drawing.Size(540,240)};
+        form.Controls.Add(new Label {Left=18,Top=16,Width=505,Height=76,
+            Text=result.message+" "+result.node.version+"\n"+result.node.path});
+        form.Controls.Add(new Label {Left=18,Top=94,Width=505,Height=85,
+            Text="请下载 Node.js LTS 的 Windows x64 安装程序（24 或更高版本）。\n保留 Add to PATH 选项，安装完成后点击“重新检测”。\n程序需要内置 SQLite 和 FTS5，无需另装数据库。"});
+        var download=new Button{Text="前往官网下载",Left=18,Top=186,Width=118,Height=32};
+        download.Click+=delegate { Process.Start(new ProcessStartInfo(Download){UseShellExecute=true}); };
+        var guide=new Button{Text="查看安装指南",Left=144,Top=186,Width=118,Height=32};
+        guide.Click+=delegate {
+            var path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"INSTALL.md");
+            if(File.Exists(path)) Process.Start(Path.Combine(Environment.SystemDirectory,"notepad.exe"),"\""+path+"\"");
+            else MessageBox.Show(form,"请完整解压 ZIP 后查看 INSTALL.md。");
+        };
+        var retry=new Button{Text="重新检测",Left=294,Top=186,Width=110,Height=32,DialogResult=DialogResult.Retry};
+        var exit=new Button{Text="退出",Left=412,Top=186,Width=110,Height=32,DialogResult=DialogResult.Cancel};
+        form.Controls.AddRange(new Control[]{download,guide,retry,exit});
+        form.CancelButton=exit;
+        form.AcceptButton=retry;
+        return form;
+    }
     static string SuggestedFolder()
     {
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             @"Programs\Geekworm\Mail");
     }
 
-    internal static Form InstallerWindow(string source, bool lite)
+    internal static Form InstallerWindow(string source)
     {
         string suggested = SuggestedFolder();
         var form = new Form {
-            Text = "安装 Geekworm Mail · " + (lite ? "Lite 轻量版" : "独立版"),
+            Text = "安装 Geekworm Mail",
             StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false, MinimizeBox = false, AutoScaleMode = AutoScaleMode.Font,
             AutoScaleDimensions = new System.Drawing.SizeF(6, 12),
@@ -89,7 +156,7 @@ internal static class Install
             new TextBox { Left = 20, Top = 36, Width = 480, ReadOnly = true, Text = source, TabStop = false },
             new Label { Text = "安装到（默认使用建议目录）", Left = 20, Top = 79, AutoSize = true },
             target, browse, reset, current,
-            new Label { Text = "将更新程序文件并把安装目录加入用户 PATH。已有 config.ini 会保留。",
+            new Label { Text = "将更新程序文件并把安装目录加入用户 PATH。已有 config.json 会保留。",
                 Left = 20, Top = 171, Width = 480, Height = 36 }, install, cancel
         });
         reset.Click += delegate { target.Text = suggested; };
@@ -124,19 +191,18 @@ internal static class Install
             return sha.ComputeHash(first).SequenceEqual(sha.ComputeHash(second));
     }
 
-    internal static void Deploy(string source, string folder, bool lite, Action updatePath)
+    internal static void Deploy(string source, string folder, Action updatePath)
     {
-        string program = lite ? "geekworm-mail.cjs" : "geekworm-mail.exe";
-        var names = new List<string> { program, "install.exe", "config.ini", "INSTALL.md" };
-        if (lite) names.Add("geekworm-mail.cmd");
+        string program = "geekworm-mail.cjs";
+        var names = new List<string> { program, "install.exe", "INSTALL.md" };
+        names.Add("geekworm-mail.cmd");
         if (names.Any(n => !File.Exists(Path.Combine(source, n))))
             throw new InvalidOperationException("安装包不完整。请将整个 ZIP 解压到独立目录后重试。");
-        if (File.Exists(Path.Combine(folder, lite ? "geekworm-mail.exe" : "geekworm-mail.cjs")) ||
-            (!lite && File.Exists(Path.Combine(folder, "geekworm-mail.cmd"))))
-            throw new InvalidOperationException("此目录已有另一版本。请为独立版和轻量版选择不同的目录。");
-        if (String.Equals(source, folder, StringComparison.OrdinalIgnoreCase)) { updatePath(); return; }
+        if (File.Exists(Path.Combine(folder, "geekworm-mail.exe")))
+            throw new InvalidOperationException("此目录有旧版 EXE，请先用旧程序卸载，或选择其他空目录。");
+        bool same = String.Equals(source, folder, StringComparison.OrdinalIgnoreCase);
         if (Directory.Exists(folder) && !File.Exists(Path.Combine(folder, program))) {
-            string[] retained = { "config.ini", "install.lock", "install.md", "usage.md", "third-party.txt",
+            string[] retained = { "config.json", "install.lock", "install.md", "usage.md", "third-party.txt",
                 "codex.example.toml", "workbuddy.example.json" };
             foreach (string entry in Directory.EnumerateFileSystemEntries(folder)) {
                 string name = Path.GetFileName(entry).ToLowerInvariant();
@@ -153,17 +219,26 @@ internal static class Install
         try {
             Directory.CreateDirectory(temp);
             foreach (string name in names) {
+                if (same) break;
                 string dest = Path.Combine(folder, name);
                 if (File.Exists(dest) && (File.GetAttributes(dest) & FileAttributes.ReparsePoint) != 0)
                     throw new InvalidOperationException("目标文件是链接，请改用独立目录。\n" + dest);
                 string input = Path.Combine(source, name);
-                if (File.Exists(dest) && (name == "config.ini" || Identical(input, dest))) continue;
+                if (File.Exists(dest) && Identical(input, dest)) continue;
                 string staged = Path.Combine(temp, name);
                 File.Copy(input, staged);
                 if (File.Exists(dest))
                     File.Replace(staged, dest, staged + ".old");
                 else File.Move(staged, dest);
                 applied.Push(name);
+            }
+            string config = Path.Combine(folder, "config.json");
+            if (!File.Exists(config)) {
+                string staged = Path.Combine(temp, "config.json");
+                using (var data = typeof(Install).Assembly.GetManifestResourceStream("template"))
+                using (var output = File.Create(staged)) data.CopyTo(output);
+                File.Move(staged, config);
+                applied.Push("config.json");
             }
             updatePath();
         } catch {
@@ -185,28 +260,33 @@ internal static class Install
         }
     }
 
-    static int Finish(string[] args)
-    {
-        string file = Path.Combine(args[1], "geekworm-mail.exe");
-        try {
-            using (var parent = Process.GetProcessById(Int32.Parse(args[2]))) {
-                if (!String.Equals(parent.MainModule.FileName, file, StringComparison.OrdinalIgnoreCase)
-                    || !parent.WaitForExit(30000)) return 1;
-            }
-        } catch (ArgumentException) { /* parent exited */ }
-        using (var sha = SHA256.Create())
-        using (var stream = File.OpenRead(file)) {
-            if (Convert.ToBase64String(sha.ComputeHash(stream)) != args[3]) return 1;
+    internal static void Menu(string root, string folder, bool remove) {
+        string dir=Path.Combine(root,"Geekworm Mail");
+        if(!remove) Directory.CreateDirectory(dir);
+        if(!Directory.Exists(dir)) return;
+        dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+        foreach(bool settings in new[]{true,false}){
+            string path=Path.Combine(dir,settings?"邮箱设置.lnk":"打开安装目录.lnk");
+            string target=settings?Path.Combine(folder,"geekworm-mail.cmd"):folder;
+            string arguments=settings?"--settings":"";
+            if(remove && !File.Exists(path)) continue;
+            dynamic link=shell.CreateShortcut(path);
+            if(File.Exists(path) && (!String.Equals(link.TargetPath,target,StringComparison.OrdinalIgnoreCase)
+                || link.Arguments!=arguments)) continue;
+            if(remove) { File.Delete(path); continue; }
+            link.TargetPath=target;
+            link.Arguments=arguments;
+            link.WorkingDirectory=folder;
+            link.Save();
         }
-        File.Delete(file);
-        return 0;
+        if(remove && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
     }
 
     static void Register(string folder, string node, string client)
     {
-        string app = Path.Combine(folder, node == null ? "geekworm-mail.exe" : "geekworm-mail.cjs");
-        string prefix = node == null ? "" : "\"" + app + "\" ";
-        var start = new ProcessStartInfo(node ?? app, prefix + "--register " + client + " --json") {
+        string app = Path.Combine(folder, "geekworm-mail.cjs");
+        string prefix = "\"" + app + "\" ";
+        var start = new ProcessStartInfo(node, prefix + "--register " + client + " --json") {
             WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true
         };
@@ -234,10 +314,10 @@ internal static class Install
     [STAThread]
     static int Main(string[] args)
     {
-        return Run(args, AppDomain.CurrentDomain.BaseDirectory, WritePath);
+        return Run(args, AppDomain.CurrentDomain.BaseDirectory, WritePath, Environment.GetFolderPath(Environment.SpecialFolder.Programs));
     }
 
-    internal static int Run(string[] args, string baseDir, Action<object, string, RegistryValueKind> writePath)
+    internal static int Run(string[] args, string baseDir, Action<object, string, RegistryValueKind> writePath, string menuRoot)
     {
         bool silent = args.Length > 0 && args[0] == "--silent";
         string destination = null, client = null;
@@ -252,45 +332,44 @@ internal static class Install
                 else return 2;
             }
         }
-        bool check = args.Length == 1 && args[0] == "--check";
-        bool status = (args.Length == 2 || args.Length == 3) && args[0] == "--path-status";
+        bool json = args.Length==2 && args[0]=="--check" && args[1]=="--json";
+        bool check = json || (args.Length == 1 && args[0] == "--check");
+        bool locate = args.Length==1 && args[0]=="--node-path";
+        bool status = args.Length == 2 && args[0] == "--path-status";
         bool remove = args.Length == 2 && args[0] == "--remove-path";
-        bool finish = args.Length == 4 && args[0] == "--finish";
-        if (args.Length != 0 && !silent && !check && !status && !remove && !finish) return 2;
+        if (args.Length != 0 && !silent && !check && !status && !remove && !locate) return 2;
         try
         {
-            if (finish) return Finish(args);
             string folder = (status || remove ? Path.GetFullPath(args[1]) : baseDir).TrimEnd('\\');
             if (!silent && args.Length != 0 && (folder.Length <= 2 || folder.StartsWith(@"\\") || folder.IndexOfAny(new[] {';', '%'}) >= 0))
                 throw new InvalidOperationException("请使用不含 ; 或 % 的本机专用目录。");
-            bool exe = File.Exists(Path.Combine(folder, "geekworm-mail.exe"));
-            bool lite = File.Exists(Path.Combine(folder, "geekworm-mail.cjs"));
-            if (status && args.Length == 3 && exe)
-            {
-                foreach (var process in Process.GetProcessesByName("geekworm-mail"))
-                using (process)
-                {
-                    if (process.Id == Int32.Parse(args[2])) continue;
-                    try {
-                        if (String.Equals(process.MainModule.FileName, Path.Combine(folder, "geekworm-mail.exe"),
-                            StringComparison.OrdinalIgnoreCase)) return 11;
-                    } catch (InvalidOperationException) { }
-                      catch (System.ComponentModel.Win32Exception) { /* unrelated inaccessible process */ }
+            string source=folder;
+            string node=null, runtime="";
+            if(!status && !remove){
+                if(args.Length==0) Application.EnableVisualStyles();
+                for(;;){
+                    var detected=Detect(Locations());
+                    if(check || locate){
+                        if(locate) {
+                            if(detected.status=="ok") Console.WriteLine(detected.node.path);
+                        } else {
+                            using(var writer=new StreamWriter(Console.OpenStandardOutput(),new System.Text.UTF8Encoding(false)))
+                                writer.WriteLine(json?Json.Serialize(detected):detected.message+"\n"+(detected.status=="ok"?detected.node.path:Download));
+                        }
+                        return detected.status=="ok"?0:1;
+                    }
+                    if(detected.status=="ok"){node=detected.node.path;runtime=detected.message+"\n";break;}
+                    if(silent) throw new InvalidOperationException(detected.code+" "+detected.message+" "+Download);
+                    using(var guide=Guide(detected)) if(guide.ShowDialog()!=DialogResult.Retry) return 1;
                 }
             }
-            if (!status && (exe == lite || (lite && !File.Exists(Path.Combine(folder, "geekworm-mail.cmd")))))
-                throw new InvalidOperationException("请先将一个完整版本解压到单独的目录。");
-            string source = folder;
-            if (args.Length == 0) {
-                Application.EnableVisualStyles();
-                using (var window = InstallerWindow(source, lite)) {
-                    if (window.ShowDialog() != DialogResult.OK) return 0;
-                    folder = Destination(window.Controls["target"].Text.Trim());
+            if(args.Length==0){
+                using(var window=InstallerWindow(source)){
+                    if(window.ShowDialog()!=DialogResult.OK) return 0;
+                    folder=Destination(window.Controls["target"].Text.Trim());
                 }
             }
             if (silent) folder = Destination(destination ?? SuggestedFolder());
-            string node = null;
-            string runtime = lite && !status && !remove ? CheckNode(out node) : "";
             bool changed;
             using (var key = Registry.CurrentUser.OpenSubKey("Environment", false))
             {
@@ -304,13 +383,19 @@ internal static class Install
                 if (status) return raw.Split(';').Any(p => Matches(p, folder, expand)) ? 10 : 0;
                 string updated = remove ? String.Join(";", raw.Split(';').Where(p => !Matches(p, folder, expand)))
                     : AppendPath(raw, folder, expand);
-                if (check) return 0;
                 changed = updated != raw;
                 Action save = delegate {
                     if (changed) writePath(value, updated, kind);
                 };
                 if (remove) save();
-                else Deploy(source, folder, lite, save);
+                else Deploy(source, folder, save);
+            }
+            if (!String.IsNullOrEmpty(menuRoot)) {
+                try { Menu(menuRoot,folder,remove); }
+                catch(Exception) {
+                    if(args.Length==0) MessageBox.Show("无法更新开始菜单快捷方式。可在安装目录双击 geekworm-mail.cmd。");
+                    else Console.Error.WriteLine("SHORTCUT_UPDATE_FAILED");
+                }
             }
             if (remove) return 0;
             if (silent) {
@@ -326,8 +411,8 @@ internal static class Install
             }
             MessageBox.Show("安装完成\n" + folder + "\n" + runtime +
                 (changed ? "已加入用户 PATH" : "用户 PATH 已包含此目录") +
-                "\n请在此目录配置 config.ini，双击 " + (lite ? "geekworm-mail.cmd" : "geekworm-mail.exe") +
-                " 检查登录。\n重新打开命令提示符后可运行 geekworm-mail --status。", "Geekworm Mail");
+                "\n请双击 " + "geekworm-mail.cmd" +
+                " 配置邮箱。\n重新打开命令提示符后可运行 geekworm-mail --status。", "Geekworm Mail");
             return 0;
         }
         catch (Exception ex)

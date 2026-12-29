@@ -1,3 +1,4 @@
+import {config as setConfig} from './config.mjs'
 import { pdf as makePDF, png } from './samples.mjs'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
@@ -59,6 +60,7 @@ export async function features({ root, exe, prefix, env, Store, saveSecret, cli,
         aliases: ['alias@example.invalid'],
       },
     ])
+    setConfig(root,s.accounts())
     saveSecret(s.account(), Buffer.from('local-only'))
     const checked = await cli('--check', '--json')
     assert.deepEqual(checked.data, { address: email, imap: 'OK', smtp: 'OK', complete: true })

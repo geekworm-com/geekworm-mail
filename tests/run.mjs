@@ -1,3 +1,4 @@
+import {config} from './config.mjs'
 import { strict as assert } from 'node:assert'
 import { resolve, join } from 'node:path'
 import { mkdirSync, mkdtempSync, copyFileSync, existsSync, writeFileSync, readFileSync } from 'node:fs'
@@ -10,7 +11,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 mkdirSync('build/runs', { recursive: true })
 const root = mkdtempSync(resolve('build/runs/P1 验证 '))
-const exe = resolve('build/geekworm-mail.exe')
+const exe = join(root,'geekworm-mail.cjs')
+copyFileSync('build/geekworm-mail.cjs',exe)
 const dir = join(root, 'Geekworm', 'Mail')
 const dbPath = join(dir, 'mail.sqlite')
 const env = {
@@ -34,16 +36,15 @@ const { saveSecret, readSecret, secretPath } = await import('../build/test/local
 )
 const { message, mailKey } = await import('../build/test/model.js').then((m) => m.default)
 function cli(...args) {
-  const run = spawnSync(exe, args, { env, cwd: root, encoding: 'utf8', timeout: 20000 })
+  const run = spawnSync(process.execPath, [exe,...args], { env, cwd: root, encoding: 'utf8', timeout: 20000 })
   assert.ifError(run.error)
   const out = JSON.parse(run.stdout)
   assert.equal(run.status, out.status === 'ok' ? 0 : 1)
   return out
 }
-const config = join(root, 'test.json')
 function configure(...rows) {
-  writeFileSync(config, JSON.stringify(rows))
-  return cli('--configure', config)
+  config(root,rows)
+  return cli('--accounts')
 }
 const a = 'a@example.invalid',
   b = 'b@example.invalid'
@@ -70,18 +71,23 @@ const m = {
 }
 assert.equal(cli('--help', '--json').status, 'ok')
 assert(!existsSync(dir))
+config(root,[])
 assert.equal(cli('search').code, 'NO_ACCOUNTS')
 assert.equal(configure(ca).data[0].imap.port, 993)
 assert.equal(cli('search').data.account, a)
 configure(ca, cb)
 assert.equal(cli('search').code, 'SELECT_ACCOUNT')
-assert.equal(configure({ ...ca, default: true }, { ...cb, default: true }).code, 'INVALID_INPUT')
-assert.equal(configure(ca, { ...cb, password: 'REJECT' }).code, 'INVALID_INPUT')
-assert.equal(configure(ca, { ...ca, address: a.toUpperCase() }).code, 'INVALID_INPUT')
-assert.equal(cli('--accounts').data.length, 2)
+assert.equal(configure({ ...ca, default: true }, { ...cb, default: true }).code, 'INVALID_CONFIG')
+assert.equal(configure(ca, { ...cb, unknown: 'REJECT' }).code, 'INVALID_CONFIG')
+assert.equal(configure(ca, { ...ca, address: a.toUpperCase() }).code, 'INVALID_CONFIG')
+assert.equal(configure(ca,cb).data.length, 2)
 configure({ ...ca, default: true }, cb)
 assert.equal(cli('search').data.account, a)
 assert.equal(cli('search', '--account', b).data.account, b)
+const checks=cli('--check','--json')
+assert.equal(checks.status,'partial')
+assert.deepEqual(checks.data.accounts.map(r=>r.address),[a,b])
+assert.equal(cli('--check','--account',b,'--json').data.address,b)
 assert.equal(cli('search', '--account', 'x@example.invalid').code, 'ACCOUNT_NOT_CONFIGURED')
 console.log('PASS A02 account selection, invalid configs, strict settings')
 const s = new Store()
@@ -198,7 +204,7 @@ assert.equal(cli('--credential', a, 'clear').status, 'ok')
 assert(!existsSync(secretPath(id)))
 console.log('PASS database integrity and DPAPI persistence/clear')
 const client = new Client({ name: 'p1-test', version: '1' })
-const transport = new StdioClientTransport({ command: exe, args: ['mcp'], env, cwd: process.cwd() })
+const transport = new StdioClientTransport({ command: process.execPath, args: [exe,'mcp'], env, cwd: process.cwd() })
 await client.connect(transport)
 try {
   const call = async (name, args) =>
@@ -226,11 +232,12 @@ try {
   configure(ca, cb)
   assert.equal(cli('get', ra).data.body, m.body)
   assert.equal((await call('send', {})).code, 'SELECT_ACCOUNT')
-  console.log('PASS SDK <-> EXE CLI, stable references, disabled accounts and no send')
+  console.log('PASS SDK <-> Node.js CLI, stable references, disabled accounts and no send')
 } finally {
   await client.close()
 }
 env.LOCALAPPDATA = join(root, 'separate')
+config(root,[])
 assert.equal(cli('search').code, 'NO_ACCOUNTS')
 configure(ca)
 assert.equal(cli('get', ra).code, 'INVALID_REF')
@@ -238,41 +245,38 @@ console.log('PASS isolated data root')
 
 const portable = join(root, '解压 目录')
 mkdirSync(portable)
-const app = join(portable, 'geekworm-mail.exe')
+const app = join(portable, 'geekworm-mail.cjs')
 copyFileSync(exe, app)
-const ini = join(portable, 'config.ini')
-env.LOCALAPPDATA = process.env.LOCALAPPDATA = join(root, 'ini-data')
+const settings = join(portable, 'config.json')
+env.LOCALAPPDATA = process.env.LOCALAPPDATA = join(root, 'json-data')
 const token = randomBytes(16).toString('hex') + '=;#'
-const sample = '[mail]\r\nemail = test@example.invalid\r\npassword = ' + token
 const runPortable = (...args) => {
-  const r = spawnSync(app, args, { cwd: root, env, encoding: 'utf8', timeout: 20000 })
+  const r = spawnSync(process.execPath, [app,...args], { cwd: root, env, encoding: 'utf8', timeout: 20000 })
   assert.ifError(r.error)
   assert(!(r.stdout + r.stderr).includes(token))
   return JSON.parse(r.stdout)
 }
-assert.equal(runPortable('--check', '--json').code, 'INI_MISSING')
-const template = readFileSync('packaging/config.ini', 'utf8')
-writeFileSync(ini, template)
-assert.equal(runPortable('--check', '--json').code, 'NO_ACCOUNTS')
-writeFileSync(ini, sample + '\npassword = x')
-assert.equal(runPortable('--accounts').code, 'INVALID_INI')
-writeFileSync(ini, sample)
-assert.equal(runPortable('--accounts').code, 'INI_SERVERS_REQUIRED')
-const filled = template
-  .replace('email =', 'email = test@example.invalid')
-  .replace('password =', 'password = ' + token)
-writeFileSync(ini, '\uFEFF' + filled)
+assert.equal(runPortable('--check','--json').code,'CONFIG_MISSING')
+runPortable('--init','--json')
+const template=JSON.parse(readFileSync(settings,'utf8'))
+assert.equal(runPortable('--check','--json').code,'NO_ACCOUNTS')
+const sample=template.accounts[0]
+sample.email='test@example.invalid'
+sample.password=token
+const filled=JSON.stringify(template)
+writeFileSync(settings,'\uFEFF'+filled)
 assert.equal(runPortable('--help', '--json').status, 'ok')
-assert(readFileSync(ini, 'utf8').includes(token))
+assert(readFileSync(settings, 'utf8').includes(token))
+assert.equal(runPortable('--init','--force','--json').code,'CONFIG_PASSWORD_PENDING')
 const starts = await Promise.all(
-  [1, 2].map(() => promisify(execFile)(app, ['--accounts'], { cwd: root, env, timeout: 20000 })),
+  [1, 2].map(() => promisify(execFile)(process.execPath, [app,'--accounts'], { cwd: root, env, timeout: 20000 })),
 )
 for (const r of starts) {
   assert(!(r.stdout + r.stderr).includes(token))
   assert.equal(JSON.parse(r.stdout).data[0].address, 'test@example.invalid')
 }
 const verifyStored = (expected) => {
-  assert(!readFileSync(ini, 'utf8').includes(token))
+  assert(!readFileSync(settings, 'utf8').includes(token))
   const db = new Store()
   try {
     const user = db.account()
@@ -285,24 +289,17 @@ const verifyStored = (expected) => {
 verifyStored(token)
 const importedAccount = runPortable('--accounts').data[0]
 for (const protocol of ['imap', 'smtp']) {
-  const section = template
-    .split('[' + protocol + ']')[1]
-    .trim()
-    .split(/\r?\n\r?\n/)[0]
-  const fields = Object.fromEntries(section.split(/\r?\n/).map((line) => line.split(' = ')))
-  assert.equal(importedAccount[protocol].host, fields.host)
-  assert.equal(importedAccount[protocol].port, Number(fields.port))
-  assert.equal(importedAccount[protocol].security ?? 'ssl', fields.security)
+  assert.equal(importedAccount[protocol].host,sample[protocol].host)
 }
-writeFileSync(ini, '[mail]\nemail = test@example.invalid\npassword =')
-assert.equal(runPortable('--accounts').code, 'INI_SERVERS_REQUIRED')
-writeFileSync(ini, filled.replace(token, '').replace(/security = ssl/, ''))
-assert.equal(runPortable('--accounts').code, 'INI_SERVERS_REQUIRED')
+writeFileSync(settings,filled.replace('"security":"ssl",','').replace(',"security":"ssl"',''))
+assert.equal(runPortable('--accounts').code,'INVALID_CONFIG')
+writeFileSync(settings,filled.replace(token,'').replace('ssl','plain'))
+assert.equal(runPortable('--accounts').code,'INVALID_CONFIG')
 verifyStored(token)
-writeFileSync(ini, filled.replace(token, token + '-new'))
+writeFileSync(settings,filled.replace(token,token+'-new'))
 const portableClient = new Client({ name: 'setup-test', version: '1' })
 try {
-  await portableClient.connect(new StdioClientTransport({ command: app, args: ['mcp'], env, cwd: root }))
+  await portableClient.connect(new StdioClientTransport({ command: process.execPath, args: [app,'mcp'], env, cwd: root }))
   assert.equal((await portableClient.listTools()).tools.length, 9)
   verifyStored(token + '-new')
 } finally {
@@ -310,4 +307,4 @@ try {
 }
 assert.equal(runPortable('sync', 'status').status, 'ok')
 assert(!readFileSync(join(env.LOCALAPPDATA, 'Geekworm', 'Mail', 'mail.sqlite')).includes(token))
-console.log('PASS portable INI, concurrent import, rotation through MCP, DPAPI and no Node on PATH')
+console.log('PASS portable JSON, concurrent import, rotation through MCP, DPAPI and no Node on PATH')

@@ -1,10 +1,11 @@
+import {config as setConfig} from './config.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:tls'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 import { join, resolve } from 'node:path'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { execFileSync, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { buildSync } from 'esbuild'
@@ -13,8 +14,10 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
 mkdirSync('build/runs', { recursive: true })
 const root = mkdtempSync(resolve('build/runs/p2-'))
-const prefix = process.argv.includes('--lite') ? [resolve('build/geekworm-mail.cjs')] : []
-const exe = prefix.length ? process.execPath : resolve('build/geekworm-mail.exe')
+const bin='geekworm-mail.cjs'
+copyFileSync(join('build',bin),join(root,bin))
+const prefix=[join(root,bin)]
+const exe=process.execPath
 process.env.LOCALAPPDATA = root
 const ca = join(root, 'ca.pem')
 const openssl = 'C:/Program Files/Git/usr/bin/openssl.exe'
@@ -139,8 +142,7 @@ const account = {
   smtp: { host: '127.0.0.1', port: 1 },
   imap: { host: '127.0.0.1', port: server.address().port },
 }
-const file = join(root, 'accounts.json')
-writeFileSync(file, JSON.stringify([account]))
+setConfig(root,[account])
 async function cli(...args) {
   let out
   try {
@@ -169,7 +171,7 @@ try {
   assert(!existsSync(join(root, 'Geekworm/Mail/mail.sqlite')))
   assert.equal(traffic, 0)
   console.log('PASS --mcp-config absolute paths, no mail setup')
-  await cli('--configure', file)
+  await cli('--accounts')
   const s = new Store(),
     owner = s.account()
   saveSecret(owner, Buffer.from('synthetic-only'))
@@ -262,8 +264,8 @@ try {
   const shared = join(root, 'Geekworm', 'Mail', 'attachments', 'shared.pdf')
   writeFileSync(shared, 'synthetic')
   assert.equal((await sync()).data.expired, 0)
-  writeFileSync(file, JSON.stringify([{ ...account, deletedRetentionDays: 30 }]))
-  assert.equal((await cli('--configure', file)).status, 'ok')
+  setConfig(root,[{ ...account, deletedRetentionDays: 30 }])
+  assert.equal((await cli('--accounts')).status, 'ok')
   assert.equal((await sync()).data.expired, 1)
   assert.equal((await cli('get', original)).code, 'INVALID_REF')
   assert(existsSync(shared))

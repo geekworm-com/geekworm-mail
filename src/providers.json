@@ -1,0 +1,7 @@
+[
+  ["腾讯企业邮箱","imap.exmail.qq.com","smtp.exmail.qq.com",465,"ssl"],
+  ["Gmail","imap.gmail.com","smtp.gmail.com",587,"starttls"],
+  ["QQ 邮箱","imap.qq.com","smtp.qq.com",465,"ssl"],
+  ["163 邮箱","imap.163.com","smtp.163.com",465,"ssl"],
+  ["126 邮箱","imap.126.com","smtp.126.com",465,"ssl"]
+]

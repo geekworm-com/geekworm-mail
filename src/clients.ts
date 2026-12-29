@@ -1,19 +1,17 @@
-import { isSea } from 'node:sea'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, basename } from 'node:path'
 import { randomUUID, createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 const { parse: toml } = require('smol-toml')
 import { parseTree, getNodeValue, modify, applyEdits, type Node, type ParseError } from 'jsonc-parser/lib/esm/main'
 import { MailError } from './model'
 
 const name = 'geekworm_mail'
-const standalone = isSea()
-const program = standalone ? process.execPath : __filename
+const program = __filename
 const folder = dirname(program)
-export const serverConfig = { command: process.execPath, args: standalone ? ['mcp'] : [program, 'mcp'] }
+export const serverConfig = { command: process.execPath, args: [program, 'mcp'] }
 const paths = {
   codex: join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'config.toml'),
   workbuddy: join(homedir(), '.workbuddy', 'mcp.json'),
@@ -106,14 +104,12 @@ function plan(client: Client, add: boolean) {
 }
 
 const packaged = require('../build/installer.json')
-function pathTool(remove: boolean, checkBusy = false) {
+function pathTool(remove: boolean) {
   const file = join(tmpdir(), 'geekworm-path-' + randomUUID() + '.exe')
   try {
     writeFileSync(file, Buffer.from(packaged.exe, 'base64'), { flag: 'wx' })
     const args = [remove ? '--remove-path' : '--path-status', folder]
-    if (checkBusy) args.push(String(process.pid))
     const run = spawnSync(file, args, { windowsHide: true })
-    if (run.status === 11) throw new MailError('EXE_BUSY')
     if (run.status === 10 && !remove) return true
     if (run.status !== 0) throw new MailError('PATH_CHECK_FAILED')
     return false
@@ -144,8 +140,7 @@ export async function clientCommand(op: string, args: string[], version: string)
   }
   if (op !== '--uninstall' || (args.length && (args.length !== 1 || client !== '--confirmed')))
     throw new MailError('INVALID_INPUT')
-  if (basename(program).toLowerCase() !== (standalone ? 'geekworm-mail.exe' : 'geekworm-mail.cjs') ||
-      existsSync(join(folder, standalone ? 'geekworm-mail.cjs' : 'geekworm-mail.exe')))
+  if (basename(program).toLowerCase() !== 'geekworm-mail.cjs')
     throw new MailError('UNSAFE_INSTALL_LOCATION')
   const updates = (['codex', 'workbuddy'] as const)
     .filter(key => clients[key] !== 'conflict').map(key => plan(key, false)).filter(p => p.changed)
@@ -154,29 +149,17 @@ export async function clientCommand(op: string, args: string[], version: string)
   const installer = join(folder, 'install.exe')
   if (same(installer, Buffer.from(packaged.exe, 'base64'))) files.push(installer)
   const launcher = join(folder, 'geekworm-mail.cmd')
-  if (!standalone && same(launcher, Buffer.from(packaged.cmd, 'base64'))) files.push(launcher)
+  if (same(launcher, Buffer.from(packaged.cmd, 'base64'))) files.push(launcher)
   const hash = digest(program)
   if (existsSync(program + '.sha256') && readFileSync(program + '.sha256','utf8').split(/\s/)[0] === Buffer.from(hash,'base64').toString('hex'))
     files.push(program + '.sha256')
-  const userPath = pathTool(false, standalone && args.length > 0)
-  const summary = { clients, unregister: updates.map(u => u.path), removePath: userPath ? folder : null,
-    removeFiles: [...files, program], keep: ['config.ini', 'user data', 'skills', 'other files'] }
+  const userPath = pathTool(false)
+  const summary = { clients, unregister: updates.map(u => u.path), removePath: userPath ? folder : null, removeMatchingShortcuts: true,
+    removeFiles: [...files, program], keep: ['config.json', 'user data', 'skills', 'other files'] }
   if (!args.length) return { ...summary, mode: 'preview' }
   for (const update of updates) update.apply?.()
-  if (userPath) pathTool(true)
+  pathTool(true)
   for (const file of files) rmSync(file)
-  if (!standalone) {
-    rmSync(program)
-    return { ...summary, mode: 'removed' }
-  }
-  // Windows keeps the executing image locked until this CLI exits.
-  const dir = join(process.env.LOCALAPPDATA!, 'Geekworm', 'Mail', 'tmp')
-  mkdirSync(dir, { recursive: true })
-  const worker = join(dir, 'uninstall-' + randomUUID() + '.exe')
-  writeFileSync(worker, Buffer.from(packaged.exe, 'base64'), { flag: 'wx' })
-  const child = spawn(worker, ['--finish', folder, String(process.pid), hash],
-    { stdio: 'ignore', windowsHide: true, detached: true, cwd: dir })
-  await new Promise<void>((ok, fail) => { child.once('spawn', ok); child.once('error', fail) })
-  child.unref()
-  return { ...summary, mode: 'removal_scheduled', verify: program }
+  rmSync(program)
+  return { ...summary, mode:'removed' }
 }

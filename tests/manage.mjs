@@ -1,3 +1,4 @@
+import {config as setConfig} from './config.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:tls'
 import { createInterface } from 'node:readline'
@@ -93,6 +94,7 @@ export async function management({ root, ca, Store, saveSecret, cli, env, exe, p
         smtp: { host: '127.0.0.1', port: 1 },
       },
     ])
+    setConfig(root,db.accounts())
     saveSecret(db.account(), Buffer.from('mock-only'))
     const refs = [41, 42].map((uid) =>
       db.ingest(address, {

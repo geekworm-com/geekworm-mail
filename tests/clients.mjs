@@ -1,3 +1,5 @@
+import {config} from './config.mjs'
+import {copyFileSync} from 'node:fs'
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -5,7 +7,8 @@ import { createInterface } from 'node:readline'
 import assert from 'node:assert/strict'
 mkdirSync('build/runs', { recursive: true })
 const home = mkdtempSync(resolve('build/runs/P6 客户端 '))
-const exe = resolve('build/geekworm-mail.exe')
+const exe=join(home,'geekworm-mail.cjs')
+copyFileSync('build/geekworm-mail.cjs',exe)
 const env = {
   ...process.env,
   CODEX_HOME: home,
@@ -16,14 +19,7 @@ const env = {
 }
 const opts = { cwd: home, env, windowsHide: true }
 const account = 'trial@example.invalid'
-const cfg = join(home, 'trial.json')
-writeFileSync(
-  cfg,
-  JSON.stringify([
-    { address: account, imap: { host: '127.0.0.1', port: 1 }, smtp: { host: '127.0.0.1', port: 1 } },
-  ]),
-)
-execFileSync(exe, ['--configure', cfg], opts)
+config(home,[{address:account,imap:{host:'127.0.0.1',port:1},smtp:{host:'127.0.0.1',port:1}}])
 const doc = join(home, '产品 资料.pdf'),
   img = join(home, '粘贴 截图.png')
 const { pdf, png } = await import('./samples.mjs')
@@ -39,7 +35,7 @@ if (process.argv.includes('--workbuddy')) {
       timeout: 30000,
       stdio: ['ignore', 'pipe', 'ignore'],
     })
-  execFileSync(exe, ['--register', 'workbuddy'], opts)
+  execFileSync(process.execPath, [exe,'--register', 'workbuddy'], opts)
   // WorkBuddy desktop uses .workbuddy/mcp.json. Its bundled CodeBuddy CLI has its own registry.
   const wbConfig = JSON.parse(readFileSync(join(home, '.workbuddy', 'mcp.json'), 'utf8'))
   const server = wbConfig.mcpServers.geekworm_mail
@@ -62,7 +58,7 @@ if (process.argv.includes('--workbuddy')) {
   console.log('PASS WorkBuddy bundled CLI nine tool discovery')
 }
 if (process.argv.includes('--codex')) {
-  execFileSync(exe, ['--register', 'codex'], opts)
+  execFileSync(process.execPath, [exe,'--register', 'codex'], opts)
   const child = spawn('codex.exe', ['app-server'], opts)
   child.stderr.resume()
   const send = (id, method, params) => child.stdin.write(JSON.stringify({ id, method, params }) + '\n')

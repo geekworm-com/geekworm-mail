@@ -11,15 +11,15 @@ import { promisify } from 'node:util'
 export async function testStartTLS({ root, env, exe, prefix, ca, directPort }) {
   const dir = join(root, 'starttls')
   mkdirSync(dir)
-  const app = join(dir, prefix.length ? 'mail.cjs' : 'mail.exe')
-  copyFileSync(prefix[0] ?? exe, app)
-  const file = join(dir, 'config.ini')
+  const app = join(dir, 'mail.cjs')
+  copyFileSync(prefix[0], app)
+  const file = join(dir, 'config.json')
   const local = { ...env, LOCALAPPDATA: dir }
   const login = async (...args) => {
     const options = { env: local, cwd: root, timeout: 20000 }
     const r = await promisify(execFile)(
-      prefix.length ? exe : app,
-      [...(prefix.length ? [app] : []), ...args],
+      exe,
+      [app, ...args],
       options,
     ).catch((e) => {
       if (e.code !== 1) throw e
@@ -77,22 +77,13 @@ export async function testStartTLS({ root, env, exe, prefix, ca, directPort }) {
   }
   const imap = await listen(true),
     smtp = await listen(false)
-  const config =
-    '[mail]\nemail=user@example.invalid\npassword=synthetic-password\n' +
-    '[imap]\nhost=127.0.0.1\nport=' +
-    imap.address().port +
-    '\nsecurity=STARTTLS\n' +
-    '[smtp]\nhost=127.0.0.1\nport=' +
-    smtp.address().port +
-    '\nsecurity=starttls\n'
+  const config=JSON.stringify({accounts:[{email:'user@example.invalid',password:'synthetic-password',
+    imap:{host:'127.0.0.1',port:imap.address().port,security:'starttls'},
+    smtp:{host:'127.0.0.1',port:smtp.address().port,security:'starttls'}}]})
   try {
-    for (const invalid of [
-      config.replace('STARTTLS', 'plain'),
-      config.replace('port=', 'port=0\nport='),
-      config.replace('host=127.0.0.1', 'host='),
-    ]) {
+    for(const invalid of [config.replace('starttls','plain'),config.replace(String(imap.address().port),'0'),config.replace('127.0.0.1','')]){
       writeFileSync(file, invalid)
-      assert.equal((await login('--accounts')).code, 'INVALID_INI')
+      assert.equal((await login('--accounts')).code, 'INVALID_CONFIG')
     }
     writeFileSync(file, config)
     const result = await login('--check', '--json')
@@ -103,7 +94,7 @@ export async function testStartTLS({ root, env, exe, prefix, ca, directPort }) {
     ])
     const clean = readFileSync(file, 'utf8')
     assert(!clean.includes('synthetic-password'))
-    assert.equal(clean.match(/security = starttls/g)?.length, 2)
+    assert.equal(clean.match(/starttls/g)?.length, 2)
     auth.length = 0
     refuse = true
     const rejected = await login('--check', '--json')
@@ -117,15 +108,15 @@ export async function testStartTLS({ root, env, exe, prefix, ca, directPort }) {
     assert.equal(auth.length, 0)
     local.NODE_EXTRA_CA_CERTS = ca
     writeFileSync(file, clean.replace('starttls', 'ssl'))
-    assert.equal((await login('--check', '--json')).code, 'INI_SERVER_MISMATCH')
+    assert.equal((await login('--check', '--json')).data.imap, 'CREDENTIAL_TARGET_CHANGED')
     writeFileSync(
       file,
-      config.replace('STARTTLS', 'ssl').replace('port=' + imap.address().port, 'port=' + directPort),
+      config.replace('starttls','ssl').replace(String(imap.address().port),String(directPort)),
     )
     assert.equal((await login('--check', '--json')).status, 'ok')
     assert.deepEqual(auth, [['AUTH', true]])
     console.log(
-      'PASS custom INI, mandatory STARTTLS, refusal, untrusted TLS, mixed TLS and credential rebinding',
+      'PASS custom JSON, mandatory STARTTLS, refusal, untrusted TLS, mixed TLS and credential rebinding',
     )
   } finally {
     imap.close()

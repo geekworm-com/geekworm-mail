@@ -1,10 +1,8 @@
 {
   "mcpServers": {
     "geekworm_mail": {
-      "command": "D:\\Geekworm-Mail\\geekworm-mail.exe",
-      "args": [
-        "mcp"
-      ]
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": ["D:\\Geekworm-Mail\\geekworm-mail.cjs", "mcp"]
     }
   }
 }

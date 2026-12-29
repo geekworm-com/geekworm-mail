@@ -163,9 +163,9 @@ function compose(s: Store, d: Draft, id: string) {
   }
   return { a, preview, files, hash: digest(JSON.stringify([a.id, a.settings, preview])) }
 }
-export function smtpTransport(a: Account) {
+export function smtpTransport(a: Account, supplied?: string) {
   const { smtp } = JSON.parse(a.settings) as Config
-  const secret = readSecret(a)
+  const secret = supplied ? Buffer.from(supplied) : readSecret(a)
   const transport = createTransport({
     host: smtp.host,
     port: smtp.port,

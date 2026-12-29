@@ -1,6 +1,6 @@
 # Geekworm Mail 使用手册
 
-首次使用请按[安装指南](INSTALL.md)配置邮箱，也可以直接查阅[常用服务器地址及 Gmail 示例](INSTALL.md#常用邮箱服务器速查)。日常使用只需打开已接入的 AI 客户端。启动客户端不会主动同步邮件。
+首次使用请按[安装指南](INSTALL.md)配置邮箱，也可以直接查阅[常用服务器地址](INSTALL.md#常用邮箱服务器速查)。日常使用只需打开已接入的 AI 客户端。启动客户端不会主动同步邮件。
 
 ## 常用说法
 
@@ -31,7 +31,7 @@
 在安装目录打开 PowerShell，先设置程序路径。示例中的邮箱、日期、目录及 REF1 等占位符请换成实际值。
 
 ```powershell
-$mail = if (Test-Path .\geekworm-mail.exe) { '.\geekworm-mail.exe' } else { '.\geekworm-mail.cmd' }
+$mail = '.\geekworm-mail.cmd'
 & $mail --help
 & $mail --mcp-config
 & $mail --check
@@ -107,31 +107,13 @@ CLI 用 `send --json draft.json` 只预览。MCP 用 mail_send，默认 mode 为
 
 ## 多账号和高级配置
 
-常规设置见[安装指南](INSTALL.md)。高级用户仍需保留完整 INI 模板，仅将 email 与 password 的值留空，在安装目录创建只含账号设置的 accounts.json。保存下方示例并替换邮箱、服务器和端口后，在同一个 PowerShell 窗口运行以下命令。隐藏提示出现后输入专用密码，按 Enter 保存。不要将密码写进 JSON。
+执行 `geekworm-mail --settings` 打开邮箱管理。参见[双邮箱模板和登录检查](INSTALL.md#邮箱配置)。执行 `--help --json` 查看命令清单。
 
-```powershell
-& $mail --configure .\accounts.json
-& $mail --accounts
-& $mail --credential a@example.invalid set
-```
-
-以下操作供本机使用，不注册额外 MCP 工具。配置文件采用 UTF-8 JSON 数组，例如：
-
-```json
-[
-  {
-    "address":"a@example.invalid",
-    "name":"Demo",
-    "default":true,
-    "imap":{"host":"imap.example.invalid","port":993,"security":"ssl"},
-    "smtp":{"host":"smtp.example.invalid","port":587,"security":"starttls"}
-  }
-]
-```
-
-- `geekworm-mail.exe --configure accounts.json` 校验并替换整份启用列表，至少保留一项。每个账号都要填写 imap、smtp，各含 host、port 和可选的 security（ssl 或 starttls）。include、exclude 为文件夹名数组。配置禁止包含密码。include 指定允许同步的文件夹，exclude 优先排除。cc 为默认抄送，aliases 为本人别名。
-- `--accounts` 查看已启用配置。未列入新配置的账号停用，保留历史缓存和加密凭据，按原地址恢复后原引用可用。如需清除密码，请在停用前执行清除。
-- `--credential a@example.invalid set` 仅在本机交互终端隐藏录入客户端专用密码，Esc 取消。`--credential a@example.invalid clear` 清除。修改服务器、端口或加密方式后须重新设置凭据。通过 JSON 管理账号时，请将 INI 的 email 和 password 都留空。
+- `--init` 在程序旁创建 config.json，已有文件时退出。仅确认需要重置时使用 `--init --force`，程序先备份原文件。
+- `accounts` 数组决定启用列表。每个对象包含 email、password、default、imap、smtp。可选 name、aliases、cc、include、exclude、historyDays 和 deletedRetentionDays。include 和 exclude 是文件夹名数组，排除优先。cc 为默认抄送，aliases 为本人别名。
+- `--accounts` 列出已启用账号。移除账号保留历史缓存和加密凭据。要清除密码，在移除前执行 `--credential a@example.invalid clear`。
+- `--credential a@example.invalid set` 在本机终端隐藏录入，Esc 取消。更改邮箱、服务器、端口或加密方式后重新输入密码。
+- `--check` 测试所有账号登录，`--check --account a@example.invalid` 只测试一个，均不收发邮件。
 - `search CRC --account a@example.invalid` 按账号查询缓存，默认每页返回 50 条。`get <ref>` 读取一条副本，引用本身指定账号。多个账号无默认时须明确查询账号。命令参数中不可包含密码。
 - AI 客户端按[安装指南](INSTALL.md)选择对应启动方式。对应 mail_search 输入 query 和可选 account，mail_get 输入 ref 和可选 account。业务成功为 status=ok 和 data，错误为 status=error 和 code。CLI 业务错误退出码 1。部分结果标为 partial，退出码 1，检查明细后再决定后续操作。
 

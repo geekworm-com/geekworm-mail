@@ -4,9 +4,9 @@ import { MailError, Message, message, Config } from './model'
 import type { Account } from './store'
 import { readSecret } from './local'
 
-export function connection(owner: Account) {
+export function connection(owner: Account, supplied?: string) {
   const { imap } = JSON.parse(owner.settings) as Config
-  const secret = readSecret(owner)
+  const secret = supplied ? Buffer.from(supplied) : readSecret(owner)
   try {
     const client = new ImapFlow({
       host: imap.host,

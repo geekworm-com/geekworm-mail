@@ -12,7 +12,9 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { Store } from './store'
 import { address, MailError } from './model'
 import { promptPassword, saveSecret, secretPath } from './local'
-import { importIni, check, desktopCheck, explain } from './setup'
+import { check, explain } from './setup'
+import { init, loadConfig } from './config'
+import { settings } from './settings'
 
 declare const VERSION: string
 declare const THIRD_PARTY: string
@@ -149,7 +151,7 @@ async function result(fn: () => unknown) {
   }
 }
 async function mcp() {
-  importIni()
+  loadConfig()
   const server = new McpServer(
     { name: 'geekworm-mail', version: VERSION },
     {
@@ -163,7 +165,7 @@ async function mcp() {
       'mail_' + op,
       { description, inputSchema: schema as z.AnyZodObject },
       async (args: unknown) => {
-        const out = await result(() => invoke(op, args))
+        const out = await result(() => { loadConfig(); return invoke(op, args) })
         return {
           isError: out.status === 'error',
           content: [{ type: 'text' as const, text: JSON.stringify(out) }],
@@ -206,31 +208,35 @@ function cli(op: string, args: string[]) {
         'move|delete|folder --submit previewId --confirmed',
         'search [terms...] [--match all|any --field both|subject|body --sender address --recipient address --reply-to address --from date --until date --unread --flagged --has-attachment --limit N --cursor token]',
         'mcp',
-        '--mcp-config (print standalone mcpServers JSON with absolute paths)',
+        '--mcp-config (print mcpServers JSON with absolute paths)',
         '--register codex|workbuddy', '--unregister codex|workbuddy', '--status',
         '--uninstall [--confirmed] (preview first, keep user data)',
-        '--check (IMAP and SMTP login only, no mail sent)',
+        '--init [--force] (create config.json beside program, force backs up and resets)',
+        '--settings (open Windows mailbox editor, user enters credentials privately)',
+        '--check [--account email] (IMAP and SMTP login only, defaults to all accounts)',
         '--licenses (third-party notices)',
         '--accounts',
-        '--configure <json-file> (replace active list)',
         '--credential <email> set|clear',
       ],
+      setup: {
+        init: {example:'geekworm-mail --init', file:'config.json', overwrite:false, reset:'--init --force (backs up first)'},
+        settings: {example:'geekworm-mail --settings', purpose:'Let the user enter credentials privately in Windows. Never ask for a password in chat.'},
+        check: {example:'geekworm-mail --check --account a@example.com --json', scope:'all configured accounts if omitted, login only'},
+      },
       disabled: [],
       readOnly: false,
     }
   if (['--status', '--register', '--unregister', '--uninstall'].includes(op)) return clientCommand(op, args, VERSION)
   if (op === '--version') return { version: VERSION }
-  if (op === '--check' && args.length === 0) return check(importIni())
-  if (op === '--accounts' || Object.hasOwn(operations, op)) importIni()
+  if(op==='--init' && (!args.length || (args.length===1 && args[0]==='--force'))) return init(args.length===1)
+  if(op==='--settings' && !args.length) return settings(VERSION)
+  if(op==='--check' && (!args.length || (args.length===2 && args[0]==='--account' && args[1]))) {
+    loadConfig()
+    return check(args[1])
+  }
+  if (op==='--accounts' || op==='--credential' || Object.hasOwn(operations,op)) loadConfig()
   if (op === '--credential' && args.length === 2) return configurePassword(args[0], args[1])
   if (op === '--accounts' && !args.length) return useStore((s) => s.accounts())
-  if (op === '--configure' && args.length === 1) {
-    const cfg = JSON.parse(readFileSync(args[0], 'utf8').replace(/^\uFEFF/, ''))
-    return useStore((s) => {
-      s.configure(cfg)
-      return s.accounts()
-    })
-  }
   if (!Object.hasOwn(operations, op)) throw new MailError('INVALID_INPUT')
   let parsed
   try {
@@ -346,20 +352,22 @@ MCP 管理
   --uninstall [--confirmed]     默认预览，加 --confirmed 执行卸载
 
 账号管理
-  --check                       检查收发登录，不发信
+  --check [--account 邮箱]      检查全部或指定邮箱的收发登录，不发信
   --accounts                    列出账号
-  --configure <文件>            用 JSON 文件替换账号列表
+  --init [--force]              生成 config.json，--force 先备份再重置\n  --settings                    打开多邮箱设置窗口
   --credential <邮箱> set|clear 设置或清除凭据
 
 通用选项
   --help      查看帮助，例如 geekworm-mail search --help
   --version   查看版本
   --licenses  查看第三方许可声明
-  --json      帮助、版本、连接检查、状态、注册、取消注册和卸载输出 JSON`
+  --json      帮助、版本、初始化、设置、连接检查、状态、注册、取消注册和卸载输出 JSON`
   }
   if (op === '--version') return title
-  if (op === '--check') return ['邮箱  ' + d.address, 'IMAP  ' + explain(d.imap),
-    'SMTP  ' + explain(d.smtp)].join('\n')
+  if (op === '--init') return '已创建 ' + d.file + (d.backup ? '\n备份 ' + d.backup : '')
+  if (op === '--settings') return '邮箱设置窗口已关闭'
+  if (op === '--check') return ((data as {accounts?:Record<string,string>[]}).accounts ?? [d]).map(r=>
+    ['邮箱  ' + r.address, 'IMAP  ' + explain(r.imap), 'SMTP  ' + explain(r.smtp)].join('\n')).join('\n\n')
   const states: Record<string, string> = { registered: '已注册', absent: '未注册', conflict: '配置冲突，请核对现有 geekworm_mail 的启动路径',
     invalid: '无法读取配置，请检查文件格式和权限', disabled: '已禁用，可在客户端的 MCP 设置中启用' }
   if (op === '--status') {
@@ -369,9 +377,9 @@ MCP 管理
   }
   if (op === '--uninstall') {
     const { unregister, removeFiles } = data as Record<string, string[]>
-    return [d.mode === 'preview' ? '卸载预览（未执行）' : d.mode === 'removed' ? '已卸载' : '已安排退出后删除，请核对 ' + d.verify,
+    return [d.mode === 'preview' ? '卸载预览（未执行）' : '已卸载',
       ...unregister.map(p => '取消注册  ' + p), ...(d.removePath ? ['移出用户 PATH  ' + d.removePath] : []),
-      ...removeFiles.map(p => '删除  ' + p), '保留 config.ini、用户数据、技能和其他文件。'].join('\n')
+      ...removeFiles.map(p => '删除  ' + p), '移除指向本目录的 Geekworm Mail 开始菜单快捷方式。', '保留 config.json、用户数据、技能和其他文件。'].join('\n')
   }
   return d.client + '  ' + (states[d.state] ?? d.state) + (d.changed ? '' : '（无变化）') + '\n' + d.path
 }
@@ -382,7 +390,8 @@ if (op === '--licenses' && !args.length) {
   const server = serverConfig
   console.log(JSON.stringify({ mcpServers: { geekworm_mail: server } }, null, 2))
 } else if (!op && process.stdin.isTTY && process.stdout.isTTY) {
-  desktopCheck().catch(() => {
+  settings(VERSION).catch((e) => {
+    console.error(explain(e instanceof MailError ? e.message : "LOCAL_OPERATION_FAILED"))
     process.exitCode = 1
   })
 } else if (op === 'mcp' && !args.length) {
@@ -391,7 +400,7 @@ if (op === '--licenses' && !args.length) {
     process.exitCode = 1
   })
 } else {
-  const management = ['--help', '--version', '--check', '--status', '--register', '--unregister', '--uninstall'].includes(op)
+  const management = ['--init','--settings','--help', '--version', '--check', '--status', '--register', '--unregister', '--uninstall'].includes(op)
   const text = (management || args.includes('--help')) && !args.includes('--json')
   result(() => cli(op, management ? args.filter(arg => arg !== '--json') : args)).then((out) => {
     if (!text) console.log(JSON.stringify(out))

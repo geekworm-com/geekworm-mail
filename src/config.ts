@@ -1,0 +1,150 @@
+import { isDeepStrictEqual } from 'node:util'
+import { existsSync, lstatSync, readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { configuration, MailError } from './model'
+import { saveSecret, secretPath } from './local'
+import { Store } from './store'
+
+export const file = join(__dirname, 'config.json')
+const template = require('../build/template.json')
+const encode = (data: unknown) => JSON.stringify(data, null, 2) + '\n'
+function rawFile() {
+  const st = lstatSync(file, { throwIfNoEntry: false })
+  if (!st) throw new MailError('CONFIG_MISSING')
+  if (!st.isFile() || st.nlink !== 1 || st.size > 1024 * 1024) throw new MailError('INVALID_CONFIG')
+  return readFileSync(file, 'utf8')
+}
+function replace(old: string, data: unknown) {
+  const tmp = file + '.' + randomUUID()
+  try {
+    const string = encode(data)
+    if (Buffer.byteLength(string) > 1024 * 1024) throw new MailError('INVALID_CONFIG')
+    writeFileSync(tmp, string, { flag: 'wx', flush: true })
+    if (rawFile() !== old) throw new MailError('CONFIG_CHANGED')
+    renameSync(tmp, file)
+    return string
+  } finally {
+    rmSync(tmp, { force: true })
+  }
+}
+export function init(force = false) {
+  if (!existsSync(file)) {
+    writeFileSync(file, encode(template), { flag: 'wx' })
+    return { file }
+  }
+  if (!force) throw new MailError('CONFIG_EXISTS')
+  const old = rawFile()
+  // Never back up a pending plaintext password.
+  const { rows } = parse(old)
+  if (rows.some((r) => r.password)) throw new MailError('CONFIG_PASSWORD_PENDING')
+  const backup = file + '.' + randomUUID() + '.bak'
+  writeFileSync(backup, old, { flag: 'wx', flush: true })
+  replace(old, template)
+  return { file, backup }
+}
+const row = z
+  .object({
+    email: z.string().trim().toLowerCase(),
+    password: z.string().default(''),
+    default: z.boolean().default(false),
+  })
+  .passthrough()
+export type Row = z.output<typeof row>
+function validate(data: unknown) {
+  const result = z
+    .object({ accounts: z.array(row) })
+    .strict()
+    .safeParse(data)
+  if (!result.success) throw new MailError('INVALID_CONFIG')
+  const rows = result.data.accounts
+  if (rows.some((r) => !r.email && r.password)) throw new MailError('INVALID_CONFIG')
+  const active = rows.filter((r) => r.email)
+  const input = active.map(({ email, password, ...fields }) => {
+    if (
+      'address' in fields ||
+      !['imap', 'smtp'].every(
+        (k) => z.object({ security: z.enum(['ssl', 'starttls']) }).safeParse(fields[k]).success,
+      )
+    )
+      throw new MailError('INVALID_CONFIG')
+    return { ...fields, address: email }
+  })
+  const parsed = configuration.safeParse(input)
+  if (input.length && !parsed.success) throw new MailError('INVALID_CONFIG')
+  return { rows, active, configs: parsed.data ?? [] }
+}
+function parse(raw: string) {
+  try {
+    return validate(JSON.parse(raw.replace(/^\uFEFF/, '')))
+  } catch (e) {
+    if (e instanceof SyntaxError) {
+      const location = e.message.match(/line (\d+) column (\d+)/)
+      if (location) throw new MailError('JSON_SYNTAX_' + location[1] + '_' + location[2])
+    }
+    throw new MailError('INVALID_CONFIG')
+  }
+}
+export function loadConfig(edit?: { expected: string; rows: Row[] }) {
+  const s = new Store()
+  const undo: Array<() => void> = []
+  try {
+    return s.write(() => {
+      const raw = rawFile()
+      if (edit && edit.expected !== raw) throw new MailError('CONFIG_CHANGED')
+      const { rows, active, configs } = edit ? validate({ accounts: edit.rows }) : parse(raw)
+      const old = s.accounts()
+      const same = configs.every((a) =>
+        isDeepStrictEqual(
+          a,
+          old.find((x) => x.address === a.address),
+        ),
+      )
+      if (!same || old.length !== configs.length) s.configure(configs)
+      const pending = active.filter((a) => a.password)
+      for (const r of pending) {
+        const owner = s.account(r.email)
+        const path = secretPath(owner.id)
+        const before = existsSync(path) ? readFileSync(path) : null
+        const password = Buffer.from(r.password)
+        try {
+          saveSecret(owner, password)
+        } finally {
+          password.fill(0)
+        }
+        undo.push(() => (before ? writeFileSync(path, before) : rmSync(path, { force: true })))
+        r.password = ''
+      }
+      const expected = edit || pending.length ? replace(raw, { accounts: rows }) : raw
+      return { expected, rows: active }
+    })
+  } catch (e) {
+    for (const revert of undo.reverse()) revert()
+    throw e
+  } finally {
+    s.close()
+  }
+}
+export function testAccount(input: unknown) {
+  const { configs, active } = validate({ accounts: [input] })
+  if (!configs.length) throw new MailError('INVALID_CONFIG')
+  const cfg = configs[0]
+  const db = new Store()
+  try {
+    const owner = active[0].password
+      ? {
+          address: cfg.address,
+          id: '',
+          db_id: '',
+          is_default: 0,
+          list_state: '',
+          sync_state: '',
+          settings: '',
+        }
+      : db.account(cfg.address)
+    return { ...owner, settings: JSON.stringify(cfg) }
+  } finally {
+    db.close()
+  }
+}

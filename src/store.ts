@@ -103,7 +103,7 @@ export class Store {
     else this.write(replace)
   }
   configure(input: unknown) {
-    const configs = configuration.parse(input)
+    const configs = Array.isArray(input) && !input.length ? [] : configuration.parse(input)
     const apply = () => {
       const database = this.db.prepare('SELECT db_id FROM accounts LIMIT 1').get()?.db_id ?? randomUUID()
       for (const row of this.db.prepare('SELECT sync_state FROM accounts').all()) {
