@@ -84,7 +84,7 @@ MCP 会话可以保持连接，邮箱连接只在实际需要时建立。退出�
 
 **P1 已完成**　`@platform/*` 在 `tsconfig.json` 中指向 `src/windows/*`。其中 `local.ts` 管理路径、凭据编码和预览保护，`settings.ts` 对接 WinForms，`clients.ts` 处理启动路径、注册匹配和安装文件。账号与服务器绑定、配置校验、客户端配置读写及预览授权仍由共用代码负责。Windows 资源编译入口为 `packaging/build-windows.cjs`。macOS 构建通过 `tsconfig.macos.json` 选择 `src/macos/`，不编译或嵌入 Windows 资源。
 
-**P3 安装与接入**　`npm run build:macos` 在 `build/macos/` 生成开发 ZIP。安装时解析运行时绝对路径，固定安装目录中的 `install.json` 记录程序和启动器的 SHA-256。升级或回退使用目标包重复安装，只替换与记录匹配的文件。卸载确认核对上次预览的文件摘要和待取消的 Codex 配置，保留用户数据。默认不改 PATH，不注册客户端。显式注册复用 `src/clients.ts` 的 TOML 校验和局部编辑，macOS 工具发现不依赖账号配置。操作步骤见 [Mac 安装说明](../packaging/macos/INSTALL.md)。
+**P3 安装与接入**　`npm run build:macos` 在 `build/macos/` 生成测试包 `package.zip`。`npm run package:macos` 构建并回归测试后，将已验证的包写入 `dist/Geekworm-Mail-<版本>-macos.zip`。两个平台的正式 ZIP 均保留在 `dist/`，不覆盖已有同版本包。安装时解析运行时绝对路径，固定安装目录中的 `install.json` 记录程序和启动器的 SHA-256。升级或回退使用目标包重复安装，只替换与记录匹配的文件。卸载确认核对上次预览的文件摘要和待取消的 Codex 配置，保留用户数据。默认不改 PATH，不注册客户端。显式注册复用 `src/clients.ts` 的 TOML 校验和局部编辑，macOS 工具发现不依赖账号配置。操作步骤见 [Mac 安装说明](../packaging/macos/INSTALL.md)。
 
 **P2 预览保护**　Windows 继续使用 DPAPI，另外对受保护的预览文件内容计算 SHA-256 以检查文件损坏。macOS 使用 Node.js 内置 AES-256-GCM，每份预览使用随机 12 字节 nonce。首次预览时在私有凭据目录原子创建 `preview.key`，供同一用户的 CLI 和 MCP 读取。密钥与可逆 Base64 凭据分开保存。该方案依赖本机用户目录权限，不能防范可读取密钥并修改提交记录的同用户进程。
 

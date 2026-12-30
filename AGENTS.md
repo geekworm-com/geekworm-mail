@@ -66,7 +66,7 @@ V1.0 不做自动分发、转发、自动回复、工单、ERP 或 管理后台�
 
 - 从 `0.1.0` 起使用三段式版本号，仅使用数字和点号。小改动或修复递增第三位，新增功能递增第二位，重大升级递增第一位，低位归零。以 package.json 的版本号为准，同步更新 package-lock.json。
 
-- 构建、测试和打包的中间文件及摘要留在 `build/`。Windows 在 `dist/` 仅发布一个 `Geekworm-Mail-<版本>-win-x64.zip`，包含 INSTALL.md、install.exe、geekworm-mail.cmd 和 geekworm-mail.cjs。Windows 安装流程统一维护在 packaging/INSTALL.md，静默安装仅按明确指定的客户端注册，不读取邮箱密码或收发邮件。第三方许可声明通过 `--licenses` 查看。清理时保留升级测试基线 `build/geekworm-mail-p5.exe`。
+- 构建、测试和打包的中间文件及摘要留在 `build/`。两个平台的正式 ZIP 统一放在 `dist/`，不得覆盖同版本正式包或清理另一平台的文件。macOS 用 `npm run package:macos` 生成 `Geekworm-Mail-<版本>-macos.zip`。Windows 的 `Geekworm-Mail-<版本>-win-x64.zip` 包含 INSTALL.md、install.exe、geekworm-mail.cmd 和 geekworm-mail.cjs。Windows 安装流程统一维护在 packaging/INSTALL.md，静默安装仅按明确指定的客户端注册，不读取邮箱密码或收发邮件。第三方许可声明通过 `--licenses` 查看。清理时保留升级测试基线 `build/geekworm-mail-p5.exe`。
 
 - 按 A01、A18、A20～A22 验证安装环境和发布包、多进程并发、按需同步、[本地附件体验](./docs/ACCEPTANCE.md#附件五个场景)和双模式一致性。
 - 按需求第 7 节选择与改动相关的验收项。测试优先使用合成或脱敏样本，禁止将真实邮件、附件、账号配置或缓存数据库提交到版本库。

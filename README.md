@@ -123,7 +123,9 @@ geekworm-mail search CRC --account a@example.invalid
 
 ## 从源码构建
 
-macOS 使用 Node.js 和 OpenSSL，依次执行 `npm ci` 和 `npm test`，生成的 ZIP 位于 `build/macos/`。
+两个平台的正式 ZIP 统一输出到 `dist/`，中间文件和摘要保留在 `build/`。同版本的正式包不会被覆盖。
+
+macOS 使用 Node.js 和 OpenSSL。执行 `npm ci` 后，运行 `npm test` 做回归测试，或运行 `npm run package:macos` 完成构建、回归测试和正式打包。
 
 Windows x64 开发和打包使用 .NET Framework 4.x 自带的 C# 编译器、Node.js、PowerShell 7 和 Git for Windows 自带的 OpenSSL。请在干净的项目目录执行，勿在 `build/` 或 `dist/` 中放置个人配置。
 

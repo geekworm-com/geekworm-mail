@@ -62,6 +62,6 @@ if (mac) {
     const tmp = require('node:crypto').randomUUID() + '.zip'
     require('node:child_process').execFileSync('/usr/bin/zip', ['-Xq', tmp, ...files, 'geekworm-mail.cjs'],
       { cwd: 'build/macos' })
-    fs.renameSync(join('build/macos', tmp), join('build/macos', 'Geekworm-Mail-' + version + '-macos.zip'))
+    fs.renameSync(join('build/macos', tmp), join('build/macos', 'package.zip'))
   }
 }

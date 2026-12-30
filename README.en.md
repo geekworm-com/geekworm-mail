@@ -123,7 +123,9 @@ geekworm-mail search CRC --account a@example.invalid
 
 ## Build from source
 
-On macOS, install Node.js and OpenSSL, then run `npm ci` and `npm test`. The ZIP is written to `build/macos/`.
+Both platforms write release ZIPs to `dist/` and keep intermediate files and checksums in `build/`. Packaging preserves existing releases of the same version.
+
+On macOS, install Node.js and OpenSSL and run `npm ci`. Use `npm test` for regression tests or `npm run package:macos` to build, test and package the release.
 
 Windows development and packaging use Windows x64, the .NET Framework 4.x C# compiler, Node.js, PowerShell 7 and OpenSSL from Git for Windows. Use a clean checkout and keep personal settings out of `build/` and `dist/`.
 
