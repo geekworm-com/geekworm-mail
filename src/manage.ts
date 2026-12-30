@@ -136,6 +136,7 @@ export async function manage(s: Store, op: Op, input: unknown) {
   const dir = join(dataRoot(), 'tmp')
   const id = request.previewId ?? randomUUID()
   const file = join(dir, 'action-' + id)
+  let deadline = 0
   let o = request,
     expected = ''
   if (submit) {
@@ -154,6 +155,7 @@ export async function manage(s: Store, op: Op, input: unknown) {
     if (saved.op !== op || saved.id !== id || saved.version !== VERSION || saved.expires <= Date.now())
       throw new MailError('INVALID_PREVIEW')
     o = manageSchemas[op].parse(saved.input)
+    deadline = saved.expires
     expected = saved.hash
   } else if (request.previewId || request.confirmed !== undefined) throw new MailError('INVALID_INPUT')
   const action = op === 'folder' ? (o.action ?? 'list') : op
@@ -225,7 +227,7 @@ export async function manage(s: Store, op: Op, input: unknown) {
       .digest('hex')
     if (!submit) {
       for (const name of readdirSync(dir))
-        if (/^action-[a-f0-9-]{36}$/.test(name)) {
+        if (/^action-[a-f0-9-]{36}(\.used)?$/.test(name)) {
           try {
             const f = join(dir, name)
             if (Date.now() - statSync(f).mtimeMs > lifetime) unlinkSync(f)
@@ -252,6 +254,13 @@ export async function manage(s: Store, op: Op, input: unknown) {
     }
     if (expected !== hash) throw new MailError('PREVIEW_CHANGED')
     s.checkpoint(a, token, () => {})
+    if (deadline <= Date.now()) throw new MailError('INVALID_PREVIEW')
+    // Retain a one-use marker through expiry even if an old preview file is restored.
+    try {
+      writeFileSync(file + '.used', '', { flag: 'wx', flush: true })
+    } catch {
+      throw new MailError('PREVIEW_EXPIRED_OR_USED')
+    }
     unlinkSync(file)
     if (op === 'folder') {
       writing = true

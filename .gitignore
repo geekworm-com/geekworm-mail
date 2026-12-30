@@ -7,6 +7,8 @@
 *.db*
 *.eml
 *.dpapi
+*.cred
+.DS_Store
 /accounts*.json
 config.json
 config.json.*

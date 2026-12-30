@@ -315,6 +315,7 @@ export async function send(s: Store, o: z.output<typeof sendSchema>, keys: strin
       const stream = createTransport({ streamTransport: true, buffer: true, newline: 'windows' })
       const mime = await stream.sendMail(message)
       if (!Buffer.isBuffer(mime.message)) throw new MailError('INVALID_MIME')
+      if (saved.expires <= Date.now()) throw new MailError('PREVIEW_EXPIRED')
       writeFileSync(claim, JSON.stringify({ mode, complete: false, draft: 'unknown' }), {
         flag: 'wx',
         flush: true,
@@ -340,6 +341,7 @@ export async function send(s: Store, o: z.output<typeof sendSchema>, keys: strin
       c.close()
     }
   }
+  if (saved.expires <= Date.now()) throw new MailError('PREVIEW_EXPIRED')
   const transport = smtpTransport(a)
   const recipients = [...m.to, ...m.cc, ...m.bcc]
   const initial = {

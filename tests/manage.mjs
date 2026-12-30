@@ -1,10 +1,11 @@
-import {config as setConfig} from './config.mjs'
+import {dataDir, config as setConfig} from './config.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:tls'
+import { createServer as createTcpServer } from 'node:net'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
 import { join } from 'node:path'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
@@ -83,6 +84,13 @@ export async function management({ root, ca, Store, saveSecret, cli, env, exe, p
   )
   srv.listen(0, '127.0.0.1')
   await once(srv, 'listening')
+  let smtpConnections = 0
+  const smtp = createTcpServer(socket => {
+    smtpConnections++
+    socket.destroy()
+  })
+  smtp.listen(0, '127.0.0.1')
+  await once(smtp, 'listening')
   const db = new Store()
   const address = 'management@example.invalid'
   const client = new Client({ name: 'management', version: '1' })
@@ -91,7 +99,7 @@ export async function management({ root, ca, Store, saveSecret, cli, env, exe, p
       {
         address,
         imap: { host: '127.0.0.1', port: srv.address().port },
-        smtp: { host: '127.0.0.1', port: 1 },
+        smtp: { host: '127.0.0.1', port: smtp.address().port },
       },
     ])
     setConfig(root,db.accounts())
@@ -124,6 +132,14 @@ export async function management({ root, ca, Store, saveSecret, cli, env, exe, p
     const create = ok(await cli('folder', 'create', '--destination', 'Cases'))
     assert.equal(writes.length, 0)
     assert.equal((await cli('folder', '--submit', create.previewId)).status, 'error')
+    const actionFile = join(dataDir(root), 'tmp', 'action-' + create.previewId)
+    const original = readFileSync(actionFile)
+    const damaged = Buffer.from(original)
+    damaged[16] ^= 1
+    writeFileSync(actionFile, damaged)
+    assert.equal((await submit('folder', create.previewId)).status, 'error')
+    assert.equal(writes.length, 0)
+    writeFileSync(actionFile, original)
     ok(await submit('folder', create.previewId))
     assert.equal((await submit('folder', create.previewId)).status, 'error')
     assert.equal(
@@ -158,9 +174,14 @@ export async function management({ root, ca, Store, saveSecret, cli, env, exe, p
     reset = false
     drop = true
     const lost = ok(await call('delete', { refs: [ref] }))
+    const lostPath = join(dataDir(root), 'tmp', 'action-' + lost.previewId)
+    const lostBytes = readFileSync(lostPath)
     const uncertain = await submit('delete', lost.previewId)
     assert.equal(uncertain.data.unknown, true)
-    assert.equal((await submit('delete', lost.previewId)).status, 'error')
+    writeFileSync(lostPath, lostBytes)
+    const count = writes.length
+    assert.equal((await submit('delete', lost.previewId)).code, 'PREVIEW_EXPIRED_OR_USED')
+    assert.equal(writes.length, count)
     assert.equal(db.get(ref).deletedAt, null)
     const preview = ok(await call('send', { action: 'reply', ref, format:'html', body: '<p>draft-only</p>' }))
     const draft = ok(await cli('send', '--draft', preview.previewId, '--confirmed'))
@@ -170,12 +191,14 @@ export async function management({ root, ca, Store, saveSecret, cli, env, exe, p
     assert.match(savedMime.html,/draft-only[\s\S]*blockquote/)
     assert.match(savedMime.text,/draft-only[\s\S]*正文123/)
     assert.equal((await cli('send', '--submit', preview.previewId, '--confirmed')).status, 'partial')
+    assert.equal(smtpConnections, 0)
     console.log(
-      'PASS folder, batch trash, restore, stale UID, uncertain result, draft, body limits via CLI and MCP',
+      'PASS folder, batch trash, restore, stale UID, uncertain result, draft without SMTP, body limits via CLI and MCP',
     )
   } finally {
     await client.close()
     db.close()
+    smtp.close()
     srv.close()
   }
 }

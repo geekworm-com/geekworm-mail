@@ -1,4 +1,4 @@
-import {config as setConfig} from './config.mjs'
+import {mac, dataDir, cacheDir, config as setConfig} from './config.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:tls'
@@ -15,10 +15,14 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 mkdirSync('build/runs', { recursive: true })
 const root = mkdtempSync(resolve('build/runs/p2-'))
 const bin='geekworm-mail.cjs'
-copyFileSync(join('build',bin),join(root,bin))
+copyFileSync(join('build', mac ? 'macos' : '', bin),join(root,bin))
 const prefix=[join(root,bin)]
 const exe=process.execPath
 process.env.LOCALAPPDATA = root
+if (mac) {
+  process.env.HOME = root
+  process.umask(0o077)
+}
 const ca = join(root, 'ca.pem')
 const openssl = 'C:/Program Files/Git/usr/bin/openssl.exe'
 execFileSync(
@@ -44,8 +48,10 @@ execFileSync(
 )
 const env = {
   LOCALAPPDATA: root,
-  SystemRoot: process.env.SystemRoot,
-  PATH: join(process.env.SystemRoot, 'System32'),
+  ...(mac ? { HOME: root, PATH: process.env.PATH } : {
+    SystemRoot: process.env.SystemRoot,
+    PATH: join(process.env.SystemRoot, 'System32'),
+  }),
   TEMP: root,
   TMP: root,
   NODE_EXTRA_CA_CERTS: ca,
@@ -159,6 +165,7 @@ async function cli(...args) {
 buildSync({
   entryPoints: ['src/store.ts', 'src/local.ts', 'src/imap.ts'],
   outdir: 'build/p2',
+  tsconfig: mac ? 'tsconfig.macos.json' : 'tsconfig.json',
   bundle: true,
   platform: 'node',
 })
@@ -188,7 +195,7 @@ try {
   assert.deepEqual(JSON.parse(config.stdout), {
     mcpServers: { geekworm_mail: { command: exe, args: [...prefix, 'mcp'] } },
   })
-  assert(!existsSync(join(root, 'Geekworm/Mail/mail.sqlite')))
+  assert(!existsSync(join(dataDir(root), 'mail.sqlite')))
   assert.equal(traffic, 0)
   console.log('PASS --mcp-config absolute paths, no mail setup')
   await cli('--accounts')
@@ -277,11 +284,12 @@ try {
   assert((await get(original)).body.includes('CRC'))
   assert.equal((await cli('search', '--include-deleted', '--folder', 'INBOX')).data.items.length, 6)
   assert.equal((await cli('search', '--folder', 'INBOX')).data.items.length, 5)
-  const db = new DatabaseSync(join(root, 'Geekworm', 'Mail', 'mail.sqlite'))
+  const db = new DatabaseSync(join(dataDir(root), 'mail.sqlite'))
   db.exec(
     "UPDATE messages SET deleted_at='2000-01-01T00:00:00.000Z' WHERE deleted_at IS NOT NULL; UPDATE attachments SET sha256='shared',cache_path='shared.pdf'",
   )
-  const shared = join(root, 'Geekworm', 'Mail', 'attachments', 'shared.pdf')
+  mkdirSync(cacheDir(root), { recursive: true })
+  const shared = join(cacheDir(root), 'shared.pdf')
   writeFileSync(shared, 'synthetic')
   assert.equal((await sync()).data.expired, 0)
   setConfig(root,[{ ...account, deletedRetentionDays: 30 }])

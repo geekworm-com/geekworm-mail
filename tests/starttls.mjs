@@ -1,3 +1,4 @@
+import { configPath, mac } from './config.mjs'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { once } from 'node:events'
@@ -13,8 +14,8 @@ export async function testStartTLS({ root, env, exe, prefix, ca, directPort }) {
   mkdirSync(dir)
   const app = join(dir, 'mail.cjs')
   copyFileSync(prefix[0], app)
-  const file = join(dir, 'config.json')
-  const local = { ...env, LOCALAPPDATA: dir }
+  const file = configPath(dir)
+  const local = { ...env, LOCALAPPDATA: dir, ...(mac ? {HOME:dir} : {}) }
   const login = async (...args) => {
     const options = { env: local, cwd: root, timeout: 20000 }
     const r = await promisify(execFile)(

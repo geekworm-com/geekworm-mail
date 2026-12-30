@@ -120,6 +120,19 @@ const hints: Record<string, string> = {
   CONNECTION_FAILED: '连接失败。请检查网络，并核对 config.json 中对应的服务器地址和端口。',
 }
 export function explain(code: string, command?: string) {
+  if (process.platform === 'darwin') {
+    const mac: Record<string, string> = {
+      NO_ACCOUNTS: '请在 ~/Library/Application Support/Geekworm Mail/config.json 中填写邮箱，再运行 --credential <邮箱> set。',
+      ACCOUNT_NOT_CONFIGURED: '未找到指定邮箱，请核对 config.json 中的 email。',
+      CONFIG_MISSING: '找不到 config.json，请运行 geekworm-mail --init。',
+      CONFIG_CHANGED: '配置已变化，请重新读取 config.json。',
+      INVALID_DATA_DIRECTORY: '请检查 Geekworm Mail 数据目录的类型和所有者。',
+      CREDENTIAL_UNAVAILABLE: '请在终端运行 geekworm-mail --credential <邮箱> set 设置客户端密码。',
+      CREDENTIAL_SAVE_FAILED: '请检查用户数据目录的写入权限。',
+      UNSUPPORTED_COMMAND: '当前 macOS 版本不支持此命令，请查看 --help。',
+    }
+    if (mac[code]) return mac[code] + '（错误代码 ' + code + '）'
+  }
   const pos = /^JSON_SYNTAX_(\d+)_(\d+)$/.exec(code)
   if (pos)
     return 'config.json 第 ' + pos[1] + ' 行第 ' + pos[2] + ' 列附近有语法错误，请检查引号和逗号。'

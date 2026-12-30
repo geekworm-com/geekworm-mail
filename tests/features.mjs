@@ -1,3 +1,4 @@
+import { cacheDir } from './config.mjs'
 import {config as setConfig} from './config.mjs'
 import { pdf as makePDF, png } from './samples.mjs'
 import assert from 'node:assert/strict'
@@ -290,7 +291,7 @@ export async function features({ root, exe, prefix, env, Store, saveSecret, cli,
     assert.equal((await call('get',{ref:quoteRef})).data.priority,'high')
     const {createHash}=await import('node:crypto')
     const hash=createHash('sha256').update(png).digest('hex')
-    const cacheFile=join(env.LOCALAPPDATA,'Geekworm','Mail','attachments',hash)
+    const cacheFile=join(cacheDir(root), hash)
     writeFileSync(cacheFile,png)
     s.db.prepare("update attachments set sha256=? where message_row=(select id from messages where record_id=?) and part='2'").run(hash,quoteRef.split('/')[2])
     const reply={action:'reply',ref:quoteRef,format:'html',body:'<p>Answer</p><table><tr><td>Best regards,<br>Alex &amp; Team</td></tr></table>'}

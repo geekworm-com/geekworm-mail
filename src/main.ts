@@ -4,7 +4,7 @@ import { media, mediaSchema } from './media'
 import { send, sendSchema } from './send'
 import { syncSchema, synchronize, status } from './sync'
 import { parseArgs } from 'node:util'
-import { clientCommand, installerClients, serverConfig } from './clients'
+import { clientCommand, installerClients, serverConfig, windows, settings } from '@platform/commands'
 import { existsSync, rmSync, readFileSync } from 'node:fs'
 import { z } from 'zod'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -14,7 +14,6 @@ import { address, MailError } from './model'
 import { promptPassword, saveSecret, secretPath } from './local'
 import { check, explain } from './setup'
 import { init, loadConfig } from './config'
-import { settings } from '@platform/settings'
 
 declare const VERSION: string
 declare const THIRD_PARTY: string
@@ -175,15 +174,15 @@ async function mcp() {
   }
   await server.connect(new StdioServerTransport())
 }
-function configurePassword(email: string, action: string) {
+async function configurePassword(email: string, action: string) {
   const owner = useStore((s) => s.account(address.parse(email)))
   const { id } = owner
   if (action === 'clear') rmSync(secretPath(id), { force: true })
   else if (action === 'set') {
     if (!process.stdin.isTTY) throw new MailError('INTERACTIVE_ONLY')
     // Read from the console without echo. Never put passwords in arguments.
-    process.stderr.write('Client password (hidden, Enter to finish, Esc to cancel): ')
-    const raw = promptPassword()
+    if (windows) process.stderr.write('Client password (hidden, Enter to finish, Esc to cancel): ')
+    const raw = await promptPassword()
     try {
       saveSecret(owner, raw)
     } finally {
@@ -209,10 +208,12 @@ function cli(op: string, args: string[]) {
         'search [terms...] [--match all|any --field both|subject|body --sender address --recipient address --reply-to address --from date --until date --unread --flagged --has-attachment --limit N --cursor token]',
         'mcp',
         '--mcp-config (print mcpServers JSON with absolute paths)',
-        '--register codex|workbuddy', '--unregister codex|workbuddy', '--status',
-        '--uninstall [--confirmed] (preview first, keep user data)',
-        '--init [--force] (create config.json beside program, force backs up and resets)',
-        '--settings (open Windows mailbox editor, user enters credentials privately)',
+        ...(windows ? [
+          '--register codex|workbuddy', '--unregister codex|workbuddy', '--status',
+          '--uninstall [--confirmed] (preview first, keep user data)',
+          '--init [--force] (create config.json beside program, force backs up and resets)',
+          '--settings (open Windows mailbox editor, user enters credentials privately)',
+        ] : ['--init [--force] (~/Library/Application Support/Geekworm Mail/config.json)']),
         '--check [--account email] (IMAP and SMTP login only, defaults to all accounts)',
         '--licenses (third-party notices)',
         '--accounts',
@@ -220,7 +221,7 @@ function cli(op: string, args: string[]) {
       ],
       setup: {
         init: {example:'geekworm-mail --init', file:'config.json', overwrite:false, reset:'--init --force (backs up first)'},
-        settings: {example:'geekworm-mail --settings', purpose:'Let the user enter credentials privately in Windows. Never ask for a password in chat.'},
+        settings: windows ? {example:'geekworm-mail --settings', purpose:'Let the user enter credentials privately in Windows. Never ask for a password in chat.'} : undefined,
         check: {example:'geekworm-mail --check --account a@example.com --json', scope:'all configured accounts if omitted, login only'},
       },
       disabled: [],
@@ -229,7 +230,7 @@ function cli(op: string, args: string[]) {
   if (['--status', '--register', '--unregister', '--uninstall'].includes(op)) return clientCommand(op, args, VERSION)
   if (op === '--version') return { version: VERSION }
   if(op==='--init' && (!args.length || (args.length===1 && args[0]==='--force'))) return init(args.length===1)
-  if(op==='--settings' && !args.length) return settings(VERSION)
+  if(windows && op==='--settings' && !args.length) return settings(VERSION)
   if(op==='--check' && (!args.length || (args.length===2 && args[0]==='--account' && args[1]))) {
     loadConfig()
     return check(args[1])
@@ -346,23 +347,23 @@ function display(op: string, data: unknown) {
 
 MCP 管理
   mcp                           启动本地 MCP 服务
-  --mcp-config                  输出客户端配置 JSON
+  --mcp-config                  输出客户端配置 JSON${windows ? `
   --status                      查看程序路径和注册状态
   --register codex|workbuddy    注册到指定客户端
   --unregister codex|workbuddy  取消注册
-  --uninstall [--confirmed]     默认预览，加 --confirmed 执行卸载
+  --uninstall [--confirmed]     默认预览，加 --confirmed 执行卸载` : ''}
 
 账号管理
   --check [--account 邮箱]      检查全部或指定邮箱的收发登录，不发信
   --accounts                    列出账号
-  --init [--force]              生成 config.json，--force 先备份再重置\n  --settings                    打开多邮箱设置窗口
+  --init [--force]              生成 config.json，--force 先备份再重置${windows ? '\n  --settings                    打开多邮箱设置窗口' : '\n  macOS 凭据采用可逆 Base64 编码，请保护好数据目录。'}
   --credential <邮箱> set|clear 设置或清除凭据
 
 通用选项
   --help      查看帮助，例如 geekworm-mail search --help
   --version   查看版本
   --licenses  查看第三方许可声明
-  --json      帮助、版本、初始化、设置、连接检查、状态、注册、取消注册和卸载输出 JSON`
+  --json      ${windows ? '帮助、版本、初始化、设置、连接检查、状态、注册、取消注册和卸载' : '帮助、版本、初始化和连接检查'}输出 JSON`
   }
   if (op === '--version') return title
   if (op === '--init') return '已创建 ' + d.file + (d.backup ? '\n备份 ' + d.backup : '')
@@ -386,14 +387,14 @@ MCP 管理
   return d.client + '  ' + (states[d.state] ?? d.state) + (d.changed ? '' : '（无变化）') + '\n' + d.path
 }
 const [op, ...args] = process.argv.slice(2)
-if (op === '--installer-clients' && !args.length) {
+if (windows && op === '--installer-clients' && !args.length) {
   console.log(JSON.stringify(installerClients()))
 } else if (op === '--licenses' && !args.length) {
   console.log('Node.js ' + process.version + ' — https://github.com/nodejs/node/blob/' + process.version + '/LICENSE' + THIRD_PARTY)
 } else if (op === '--mcp-config' && !args.length) {
   const server = serverConfig
   console.log(JSON.stringify({ mcpServers: { geekworm_mail: server } }, null, 2))
-} else if (!op && process.stdin.isTTY && process.stdout.isTTY) {
+} else if (windows && !op && process.stdin.isTTY && process.stdout.isTTY) {
   settings(VERSION).catch((e) => {
     console.error(explain(e instanceof MailError ? e.message : "LOCAL_OPERATION_FAILED"))
     process.exitCode = 1

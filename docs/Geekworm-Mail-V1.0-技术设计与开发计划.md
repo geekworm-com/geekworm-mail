@@ -1,6 +1,6 @@
 # Geekworm Mail V1.0 技术设计与开发计划
 
-**状态**　保留 Windows 原开发计划。macOS 目标版本 0.11.0，范围见第 2.3 节，阶段见第 7 节。P0 只确认设计，尚未实现或实测。现有实现和验证情况见 [项目首页](../README.md) 及验收记录。本文依据 [需求规格说明书](./Geekworm-Mail-MCP-V1.0-需求规格说明书.md)、[项目协作指南](../AGENTS.md) 和 [附件验收标准](./ACCEPTANCE.md#附件五个场景) 编制。组件、接口字段、文件布局和工期均为实施建议，验收以需求第 7 节为准。
+**状态**　保留 Windows 原开发计划。macOS 目标版本 0.11.0，范围见第 2.3 节，阶段见第 7 节。P2 已实现 macOS 核心，安装与客户端接入待 P3。现有实现和验证情况见 [项目首页](../README.md) 及验收记录。本文依据 [需求规格说明书](./Geekworm-Mail-MCP-V1.0-需求规格说明书.md)、[项目协作指南](../AGENTS.md) 和 [附件验收标准](./ACCEPTANCE.md#附件五个场景) 编制。组件、接口字段、文件布局和工期均为实施建议，验收以需求第 7 节为准。
 
 ## 1. Windows 交付目标与开发顺序
 
@@ -69,7 +69,7 @@ MCP 会话可以保持连接，邮箱连接只在实际需要时建立。退出�
 
 **后续选项**　如果逐台替换成本过高，可另行评估由员工主动触发的一键更新。届时再确定下载源、签名验证及 Windows 下的进程交接方式。该选项不计入本版工期。
 
-### 2.3 macOS 适配设计（规划）
+### 2.3 macOS 适配设计
 
 同一仓库复用 TypeScript 邮件核心、九项工具、协议校验和三张业务表。平台判断集中在启动、路径、凭据、客户端配置和打包处。保持 Windows 的 `src/windows/`、WinForms、DPAPI、程序旁配置及用户数据目录不变。两个平台独立构建，Windows 构建不依赖 Mac。
 
@@ -82,9 +82,11 @@ MCP 会话可以保持连接，邮箱连接只在实际需要时建立。退出�
 | 客户端 | `src/clients.ts` 优先适配 Codex，尊重 `CODEX_HOME`，默认 `~/.codex/config.toml`。仅按明确选择注册，保留无关配置。WorkBuddy 的路径与运行环境在 Mac 上另验。Hermes 先手工验证，DeepSeek Harness 按实测能力选择 STDIO 或 CLI |
 | 发布 | `packaging/build.cjs` 分离 Windows 编译及 EXE 嵌入步骤。`Geekworm-Mail-<版本>-macos.zip` 只含 `INSTALL.md`、`install.command`、`geekworm-mail`、`geekworm-mail.cjs`。脚本使用 LF 并保留执行权限。两个打包任务不得清空对方产物 |
 
-**P1 已完成**　`@platform/*` 在 `tsconfig.json` 中指向 `src/windows/*`。其中 `local.ts` 管理路径、凭据编码和预览保护，`settings.ts` 对接 WinForms，`clients.ts` 处理启动路径、注册匹配和安装文件。账号与服务器绑定、配置校验、客户端配置读写及预览授权仍由共用代码负责。Windows 资源编译入口为 `packaging/build-windows.cjs`。后续 macOS 构建需选择对应平台模块，避免引入 Windows 资源。
+**P1 已完成**　`@platform/*` 在 `tsconfig.json` 中指向 `src/windows/*`。其中 `local.ts` 管理路径、凭据编码和预览保护，`settings.ts` 对接 WinForms，`clients.ts` 处理启动路径、注册匹配和安装文件。账号与服务器绑定、配置校验、客户端配置读写及预览授权仍由共用代码负责。Windows 资源编译入口为 `packaging/build-windows.cjs`。macOS 构建通过 `tsconfig.macos.json` 选择 `src/macos/`，不编译或嵌入 Windows 资源。
 
-**写操作的前置条件**　发送与管理预览在 Windows 继续使用 DPAPI。macOS 的预览保护方式在 P2 确定，必须能跨进程核对账号、操作、正文、收件人和附件，拒绝篡改、过期及重复提交。凭据的 Base64 编码不提供完整性保护。验证通过前不得开放提交。
+**P2 预览保护**　Windows 继续使用 DPAPI。macOS 使用 Node.js 内置 AES-256-GCM，每份预览使用随机 12 字节 nonce。首次预览时在私有凭据目录原子创建 `preview.key`，供同一用户的 CLI 和 MCP 读取。密钥与可逆 Base64 凭据分开保存。该方案依赖本机用户目录权限，不能防范可读取密钥并修改提交记录的同用户进程。
+
+提交前核对预览编号、版本、有效期、账号设置和重新生成的内容。邮件与草稿共用排他创建的提交记录，重复请求不得再次写入服务器。管理操作在写入前创建一次性标记，过期后可清理。M05 模拟验证见[验收记录](ACCEPTANCE.md)。
 
 ## 3. 两种入口的统一约定
 

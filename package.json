@@ -1,9 +1,13 @@
 {
   "name": "geekworm-mail",
-  "version": "0.10.4",
+  "version": "0.11.0",
   "scripts": {
-    "build": "tsc --noEmit && node packaging/build.cjs",
-    "test": "npm run build && node tests/runtime.mjs && node tests/registration.mjs && node tests/settings.mjs && node tests/run.mjs && node tests/sync.mjs"
+    "build": "node packaging/run.cjs build",
+    "test": "node packaging/run.cjs test",
+    "build:windows": "tsc --noEmit && node packaging/build.cjs",
+    "test:windows": "npm run build:windows && node tests/runtime.mjs && node tests/coverage.mjs && node tests/registration.mjs && node tests/settings.mjs && node tests/run.mjs && node tests/sync.mjs",
+    "build:macos": "tsc --noEmit -p tsconfig.macos.json && node packaging/build.cjs macos",
+    "test:macos": "npm run build:macos && node tests/runtime.mjs && node tests/coverage.mjs && node tests/macos.mjs && node tests/sync.mjs"
   },
   "type": "commonjs",
   "devDependencies": {

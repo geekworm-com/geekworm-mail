@@ -1,8 +1,11 @@
 // Shared by the installer probe and the bundled program. Keep compatible with older Node parsers.
-function inspectMailRuntime() {
+function inspectMailRuntime(target) {
   const info = { installed: true, path: process.execPath, version: process.versions.node,
     architecture: process.arch, sqlite: false, fts5: false }
-  if (process.platform !== 'win32' || info.architecture !== 'x64') return {code:'NODE_ARCH',node:info}
+  const supported = target === 'macos'
+    ? process.platform === 'darwin' && ['arm64', 'x64'].includes(info.architecture)
+    : process.platform === 'win32' && info.architecture === 'x64'
+  if (!supported) return {code:'NODE_ARCH',node:info}
   return inspectNodeFeatures(info)
 }
 

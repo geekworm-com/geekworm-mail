@@ -7,13 +7,25 @@ const presets = require('../src/providers.json').map(([label, imap, smtp, port, 
 fs.writeFileSync('build/providers.json', JSON.stringify(presets))
 fs.writeFileSync('build/template.json', JSON.stringify({accounts: presets.slice(0,2).map(({imap,smtp}, i) =>
   ({email:'', password:'', default:i===0, imap, smtp}))}, null, 2) + '\n')
+const mac = process.argv[2] === 'macos'
+const banner = mac ? fs.readFileSync('packaging/runtime.cjs', 'utf8') + `
+{
+  const runtime = inspectMailRuntime('macos')
+  if (runtime.code !== 'OK') {
+    console.error(runtime.code + ' 请安装 macOS arm64 或 x64 的 Node.js 22.23.4+（含 SQLite 和 FTS5），建议使用 24 LTS。https://nodejs.org/')
+    process.exit(1)
+  }
+  process.umask(0o077)
+}
+` : require('./build-windows.cjs')(version)
 const options = {
+  tsconfig: mac ? 'tsconfig.macos.json' : 'tsconfig.json',
   entryPoints: ['src/main.ts'],
-  outfile: 'build/geekworm-mail.cjs',
+  outfile: mac ? 'build/macos/geekworm-mail.cjs' : 'build/geekworm-mail.cjs',
   bundle: true,
   platform: 'node',
   target: 'node22.23.4',
-  banner: { js: require('./build-windows.cjs')(version) },
+  banner: { js: banner },
   define: { VERSION: JSON.stringify(version) },
 }
 const { join } = require('node:path')

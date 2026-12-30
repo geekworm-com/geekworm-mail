@@ -6,13 +6,18 @@ for (const [platform,arch] of [['darwin','arm64'],['darwin','x64'],['win32','arm
   const result = runInNewContext(source, { process: { platform, arch, versions:{node:'24.0.0'} } })
   assert.equal(result.code,'NODE_ARCH')
 }
-for (const [arch,node,code] of [
+const macSource = source.replace('inspectMailRuntime()', "inspectMailRuntime('macos')")
+for (const [platform, arch] of [['win32','x64'],['darwin','ia32'],['linux','arm64']]) {
+  const result = runInNewContext(macSource, { process: { platform, arch, versions:{node:'24.0.0'} } })
+  assert.equal(result.code, 'NODE_ARCH')
+}
+for (const platform of ['darwin', 'win32']) for (const [arch,node,code] of [
   ['ia32','24.0.0','NODE_ARCH'], ['x64','22.0.0','NODE_VERSION'], ['x64','22.23.3','NODE_VERSION'],
   ['x64','22.23.4','OK'], ['x64','22.24.0','OK'], ['x64','23.0.0','SQLITE_FEATURES'],
   ['x64','24.0.0','SQLITE_MISSING'], ['x64','24.0.0','FTS5_MISSING'], ['x64','24.0.0','OK'],
 ]) {
-  const result = runInNewContext(source, {
-    process: { platform:'win32', arch, versions:{node} },
+  const result = runInNewContext(platform === 'darwin' ? macSource : source, {
+    process: { platform, arch: platform === 'darwin' && arch === 'x64' ? 'arm64' : arch, versions:{node} },
     require(name) {
       assert.equal(name,'node:sqlite')
       if (code==='SQLITE_MISSING') throw Error()

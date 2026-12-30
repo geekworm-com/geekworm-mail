@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from 'node:util'
-import { existsSync, lstatSync, readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs'
 import { configFile as file } from '@platform/local'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { configuration, MailError } from './model'
-import { saveSecret, secretPath } from './local'
+import { dataRoot, saveSecret, secretPath } from './local'
 import { Store } from './store'
 
 export { file }
@@ -14,6 +14,7 @@ function rawFile() {
   const st = lstatSync(file, { throwIfNoEntry: false })
   if (!st) throw new MailError('CONFIG_MISSING')
   if (!st.isFile() || st.nlink !== 1 || st.size > 1024 * 1024) throw new MailError('INVALID_CONFIG')
+  if (process.platform === 'darwin' && (st.mode & 0o777) !== 0o600) chmodSync(file, 0o600)
   return readFileSync(file, 'utf8')
 }
 function replace(old: string, data: unknown) {
@@ -30,6 +31,7 @@ function replace(old: string, data: unknown) {
   }
 }
 export function init(force = false) {
+  if (process.platform === 'darwin') dataRoot()
   if (!existsSync(file)) {
     writeFileSync(file, encode(template), { flag: 'wx' })
     return { file }

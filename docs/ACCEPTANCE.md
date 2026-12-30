@@ -1,5 +1,19 @@
 # Geekworm Mail 验收记录
 
+## 0.11.0 macOS 核心（P2，开发版）
+
+macOS 26.6.1 arm64、Node.js 26.0.0、SQLite 3.53.4、OpenSSL 3.6.3。使用隔离 HOME、临时数据库及本机回环模拟 IMAP、SMTP，`npm test` 通过。未连接真实邮箱，未发送真实邮件。
+
+| 验收项 | 结果 |
+| --- | --- |
+| M01 环境部分 | 从含中文及空格的其他目录启动 CJS 成功。实测内存 SQLite、事务、函数、busy_timeout 和 FTS5 trigram。错误平台、低版本、SQLite 和 FTS5 缺失使用模拟环境。无 Node.js 的安装引导、解压安装和 Intel 实机未验证 |
+| M02 | 双服务商模板、重复初始化保护、强制重置备份、目录 0700、文件 0600 通过。伪终端分别设置两个账号的凭据，核对读取、清除、账号及服务器绑定，输出未见测试密码或编码值 |
+| M05 | CLI 与 MCP 跨进程提交、密文篡改、调换预览、过期、抄送及附件变更、并发提交、恢复已用管理预览、网络结果未知不重试均通过。草稿经 IMAP APPEND 保存，模拟 SMTP 连接数为零，同一预览不能再发信 |
+| A05、A06、A20 相关场景 | 等价 UTC 偏移、排他时间上界、只有 until 的查询缺口，以及离线回退、同步中断恢复、分页和状态查询通过 |
+| Windows | 本轮仅通过 Windows 目标 TypeScript 类型检查和模拟运行环境检测。.NET 构建、安装器、DPAPI、GUI 与 A01～A26 全量回归待 Windows 实测 |
+
+P3 继续验证安装、升级和客户端注册。尚未验证 Finder 启动的 Codex、真实服务商或正式发布包。
+
 ## 0.10.4 收信编码（A03、A07）
 
 - Windows x64 上 npm test 通过。模拟 IMAP 验证 Base64 纯文本入库，另测 Quoted-Printable HTML 软换行、混合 UTF-8、代理对边界、孤立及截断字节、未声明和其他字符集。编码用例也在 WorkBuddy Node.js 22.23.4 上通过。

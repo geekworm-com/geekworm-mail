@@ -2,5 +2,6 @@
   "compilerOptions": { "target": "ES2022", "module": "Node16", "strict": true, "skipLibCheck": true,
     "paths": { "@platform/*": ["./src/windows/*"] }
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/macos"]
 }

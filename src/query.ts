@@ -303,14 +303,13 @@ export function search(s: Store, o: z.output<typeof searchSchema>, ok = true) {
     const f = progress[folder]
     if (!f?.covered.length) return [{ folder, from: o.from, until: o.until }]
     const missing = []
-    if (!o.from && o.until && o.until.slice(0, 10) <= f.covered[0].from)
-      return [{ folder, from: undefined, until: o.until }]
-    let start = o.from?.slice(0, 10) ?? f.covered[0].from
-    const end = o.until
-      ? o.until.length === 10
-        ? o.until
-        : new Date(Date.parse(until!) + 86399999).toISOString().slice(0, 10)
+    // Use the same instants as the SQL filter. Coverage is stored as half-open days.
+    let start = from?.slice(0, 10) ?? f.covered[0].from
+    const end = until
+      ? new Date(Date.parse(until) + 86399999).toISOString().slice(0, 10)
       : f.covered.at(-1)!.until
+    if (!from && until)
+      missing.push({ folder, from: undefined, until: end < start ? end : start })
     if (o.from && !o.until && start >= end) return [{ folder, from: start, until: undefined }]
     for (const r of f.covered) {
       if (start >= end) break
