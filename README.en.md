@@ -6,7 +6,7 @@
 
 ## Download for Windows x64
 
-**[Download Geekworm Mail 0.10.3 (Windows x64, ZIP)](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.10.3/Geekworm-Mail-0.10.3-win-x64.zip)**
+**[Download Geekworm Mail 0.10.4 (Windows x64, ZIP)](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.10.4/Geekworm-Mail-0.10.4-win-x64.zip)**
 
 Read the `INSTALL.md` included in the ZIP before installing.
 

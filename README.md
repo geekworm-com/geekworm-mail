@@ -6,7 +6,7 @@
 
 ## 下载 Windows x64 版
 
-**[下载 Geekworm Mail 0.10.3（Windows x64，ZIP）](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.10.3/Geekworm-Mail-0.10.3-win-x64.zip)**
+**[下载 Geekworm Mail 0.10.4（Windows x64，ZIP）](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.10.4/Geekworm-Mail-0.10.4-win-x64.zip)**
 
 安装前请阅读 ZIP 包内的 `INSTALL.md`。
 
