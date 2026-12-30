@@ -61,7 +61,8 @@ const header =
   'From: Demo <demo@example.invalid>\r\nTo: user@example.invalid\r\nReply-To: client@example.invalid\r\nSubject: =?UTF-8?B?' +
   Buffer.from('同步 验证').toString('base64') +
   '?=\r\nMessage-ID: <test@example.invalid>\r\nDate: Tue, 21 Jan 2025 10:00:00 +0800\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="x"\r\n\r\n'
-const content = Buffer.from('中文 X1017 CRC').toString('base64')
+const globe = Buffer.from('eda0bcedbc90', 'hex')
+const content = Buffer.concat([Buffer.from('中文 X1017 CRC '), globe]).toString('base64')
 const structure =
   '(("TEXT" "PLAIN" ("CHARSET" "UTF-8") NIL NIL "BASE64" ' +
   content.length +
@@ -156,11 +157,30 @@ async function cli(...args) {
   return json
 }
 buildSync({
-  entryPoints: ['src/store.ts', 'src/local.ts'],
+  entryPoints: ['src/store.ts', 'src/local.ts', 'src/imap.ts'],
   outdir: 'build/p2',
   bundle: true,
   platform: 'node',
 })
+const { readMessage } = (await import('../build/p2/imap.js')).default
+async function readPart(bytes, encoding, charset = 'UTF-8', type = 'text/plain') {
+  const part = { type, encoding, parameters: { charset } }
+  const item = { uid: 1, flags: new Set(), internalDate: new Date(), bodyStructure: part,
+    headers: Buffer.from('From: test@example.invalid\r\nSubject: encoding') }
+  const result = await readMessage({ fetchOne: async () => ({uid: 1, bodyParts: new Map([['1', bytes]])}) },
+    'INBOX', 1, item)
+  return type === 'text/html' ? result.html : result.body.trim()
+}
+const mixed = Buffer.concat([Buffer.from('中文 🚀 '), globe, Buffer.from('eda0bdedb880eda080edb080edafbfedbfbf','hex')])
+assert.equal(await readPart(mixed, '8bit'), '中文 🚀 🌐😀\u{10000}\u{10ffff}')
+assert.equal(await readPart(Buffer.from('<p>=ED=A0=BC=\r\n=ED=BC=90=EF=B8=8E</p>'), 'quoted-printable', 'utf8', 'text/html'), '<p>🌐︎</p>')
+assert.equal(await readPart(Buffer.from('正常 🌐 ☎ �'), '8bit'), '正常 🌐 ☎ �')
+const broken = Buffer.from('eda0bc20edbc90eda0bc', 'hex')
+assert.equal(await readPart(broken, '8bit'), broken.toString())
+const latin = Buffer.from('eda0bdedb8a1', 'hex')
+assert.equal(await readPart(latin, '8bit', 'iso-8859-1'), latin.toString('latin1'))
+assert.equal(await readPart(globe, '8bit', ''), globe.toString())
+console.log('PASS CESU-8 pairs, mixed UTF-8, HTML soft break, malformed and other charsets')
 const { Store } = (await import('../build/p2/store.js')).default
 const { saveSecret } = (await import('../build/p2/local.js')).default
 try {
@@ -191,7 +211,7 @@ try {
   const get = async (ref) => (await cli('get', ref, '--raw')).data
   const mail = await get(original)
   assert.equal(mail.subject, '同步 验证')
-  assert.equal(mail.body.trim(), '中文 X1017 CRC')
+  assert.equal(mail.body.trim(), '中文 X1017 CRC 🌐')
   assert.equal(mail.replyTo, 'client@example.invalid')
   assert.equal(mail.attachments[0].name, 'guide.pdf')
   assert.equal(mail.attachments[0].sha256, null)

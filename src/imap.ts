@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer'
 import { ImapFlow, FetchMessageObject, MessageStructureObject } from 'imapflow'
 import { simpleParser, AddressObject } from 'mailparser'
 import { MailError, Message, message, Config } from './model'
@@ -62,6 +63,31 @@ function splitParts(root: MessageStructureObject) {
   return { attachments, texts }
 }
 
+// Some UTF-8 MIME parts encode a supplementary character as two CESU-8 surrogates.
+// Inspect transfer-decoded bytes before the charset decoder replaces them with U+FFFD.
+function repairCesu8(body: Buffer, encoding: string): Buffer | undefined {
+  let bytes: Buffer
+  switch (encoding.toLowerCase()) {
+    case 'base64': bytes = Buffer.from(body.toString('latin1'), 'base64'); break
+    case 'quoted-printable': bytes = require('libqp').decode(body); break
+    case '7bit':
+    case '8bit':
+    case 'binary': bytes = body; break
+    default: return
+  }
+  if (isUtf8(bytes) || !bytes.includes(0xed)) return
+
+  // Latin-1 maps bytes one-to-one. Leave unmatched or broken sequences untouched.
+  const pairs = /\xed[\xa0-\xaf][\x80-\xbf]\xed[\xb0-\xbf][\x80-\xbf]/g
+  const raw = bytes.toString('latin1')
+  const fixed = raw.replace(pairs, pair => {
+    const high = ((pair.charCodeAt(1) & 15) << 6) | (pair.charCodeAt(2) & 63)
+    const low = ((pair.charCodeAt(4) & 15) << 6) | (pair.charCodeAt(5) & 63)
+    return Buffer.from(String.fromCodePoint(0x10000 + (high << 10) + low)).toString('latin1')
+  })
+  if (fixed !== raw) return Buffer.from(fixed, 'latin1')
+}
+
 export async function readMessage(
   client: ImapFlow,
   folder: string,
@@ -96,15 +122,19 @@ export async function readMessage(
         throw new MailError('BODY_MISSING')
       const charset = (node.parameters?.charset || 'utf-8').replace(/[^a-zA-Z0-9._-]/g, '')
       const encoding = (node.encoding || '7bit').replace(/[^a-zA-Z0-9-]/g, '')
+      const fixed = /^utf-?8$/i.test(node.parameters?.charset?.trim() ?? '')
+        ? repairCesu8(body, encoding)
+        : undefined
       const meta =
         'Content-Type: ' +
         node.type.toLowerCase() +
         '; charset="' +
         charset +
         '"\r\nContent-Transfer-Encoding: ' +
-        encoding +
+        (fixed ? 'base64' : encoding) +
         '\r\n\r\n'
-      const decoded = await simpleParser(Buffer.concat([Buffer.from(meta), body]), {
+      const payload = fixed ? Buffer.from(fixed.toString('base64')) : body
+      const decoded = await simpleParser(Buffer.concat([Buffer.from(meta), payload]), {
         skipTextToHtml: true,
         skipImageLinks: true,
       })

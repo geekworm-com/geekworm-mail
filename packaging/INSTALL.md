@@ -1,6 +1,8 @@
 # Geekworm Mail 快速安装
 
-适用于 Geekworm Mail 0.10.3，Windows x64，.NET Framework 4.x。完整解压 `install.exe`、`geekworm-mail.cmd`、`geekworm-mail.cjs` 和 `INSTALL.md` 到同一目录。无需运行 npm install，也无需 PowerShell。
+适用于 Geekworm Mail 0.10.4，Windows x64，.NET Framework 4.x。完整解压 `install.exe`、`geekworm-mail.cmd`、`geekworm-mail.cjs` 和 `INSTALL.md` 到同一目录。无需运行 npm install，也无需 PowerShell。
+
+0.10.4 自动处理部分 Foxmail 邮件中声明为 UTF-8 的纯文本和 HTML 正文里的 CESU-8 代理对。无需配置。升级不会重写已缓存的正文，也无法从已保存的替换字符（�）推断原文。
 
 ## 安装 Node.js
 
