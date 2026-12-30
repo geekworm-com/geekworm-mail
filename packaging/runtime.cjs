@@ -3,6 +3,11 @@ function inspectMailRuntime() {
   const info = { installed: true, path: process.execPath, version: process.versions.node,
     architecture: process.arch, sqlite: false, fts5: false }
   if (process.platform !== 'win32' || info.architecture !== 'x64') return {code:'NODE_ARCH',node:info}
+  return inspectNodeFeatures(info)
+}
+
+// The host-specific gate above runs before any SQLite module is loaded.
+function inspectNodeFeatures(info) {
   const [major,minor,patch] = info.version.split('.').map(Number)
   if (!(major>22 || (major===22 && (minor>23 || (minor===23 && patch>=4))))) return {code:'NODE_VERSION',node:info}
   let db, failure='SQLITE_MISSING'

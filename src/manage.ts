@@ -4,7 +4,8 @@ import { readFileSync, writeFileSync, unlinkSync, readdirSync, statSync } from '
 import { join } from 'node:path'
 import type { ListResponse } from 'imapflow'
 import { address, MailError } from './model'
-import { dataRoot, dpapi } from './local'
+import { dataRoot } from './local'
+import { protectPreview, unprotectPreview } from '@platform/local'
 import { connection } from './imap'
 import { state, State } from './progress'
 import { Store, Account } from './store'
@@ -146,7 +147,7 @@ export async function manage(s: Store, op: Op, input: unknown) {
       throw new MailError('EXPLICIT_CONFIRMATION_REQUIRED')
     let saved
     try {
-      saved = JSON.parse(dpapi('Unprotect', readFileSync(file)).toString())
+      saved = JSON.parse(unprotectPreview(readFileSync(file)).toString())
     } catch {
       throw new MailError('PREVIEW_EXPIRED_OR_USED')
     }
@@ -233,8 +234,7 @@ export async function manage(s: Store, op: Op, input: unknown) {
       const expires = Date.now() + lifetime
       writeFileSync(
         file,
-        dpapi(
-          'Protect',
+        protectPreview(
           Buffer.from(
             JSON.stringify({
               id,

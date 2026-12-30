@@ -2,6 +2,10 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import assert from 'node:assert/strict'
 const source = readFileSync('packaging/runtime.cjs','utf8') + '\ninspectMailRuntime()'
+for (const [platform,arch] of [['darwin','arm64'],['darwin','x64'],['win32','arm64']]) {
+  const result = runInNewContext(source, { process: { platform, arch, versions:{node:'24.0.0'} } })
+  assert.equal(result.code,'NODE_ARCH')
+}
 for (const [arch,node,code] of [
   ['ia32','24.0.0','NODE_ARCH'], ['x64','22.0.0','NODE_VERSION'], ['x64','22.23.3','NODE_VERSION'],
   ['x64','22.23.4','OK'], ['x64','22.24.0','OK'], ['x64','23.0.0','SQLITE_FEATURES'],

@@ -4,17 +4,17 @@ import { once } from 'node:events'
 import { existsSync, mkdtempSync, writeFileSync, rmSync, rmdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { file, init, loadConfig, testAccount, Row } from './config'
-import { dataRoot } from './local'
-import { MailError } from './model'
-import { probe, explain } from './setup'
+import { file, init, loadConfig, testAccount, Row } from '../config'
+import { dataRoot } from '../local'
+import { MailError } from '../model'
+import { probe, explain } from '../setup'
 
 // The editor exchanges JSON over private pipes. No credentials in arguments or stdout of the CLI.
 export async function settings(version: string) {
   const dir = mkdtempSync(join(dataRoot(), 'tmp', 'settings-'))
   const exe = join(dir, 'settings.exe')
   try {
-    writeFileSync(exe, Buffer.from(require('../build/settings.json'), 'base64'), { flag: 'wx' })
+    writeFileSync(exe, Buffer.from(require('../../build/settings.json'), 'base64'), { flag: 'wx' })
     const child = spawn(exe, [], { stdio: ['pipe', 'pipe', 'ignore'], cwd: dir })
     const closed = once(child, 'close').catch(() => [-1])
     child.stdin.on('error', () => child.kill())
@@ -29,7 +29,7 @@ export async function settings(version: string) {
         version,
         folder: __dirname,
         accounts: state.rows,
-        presets: require('../build/providers.json'),
+        presets: require('../../build/providers.json'),
       })
     } catch (e) {
       send({ error: error(e), folder: __dirname })

@@ -82,6 +82,8 @@ MCP 会话可以保持连接，邮箱连接只在实际需要时建立。退出�
 | 客户端 | `src/clients.ts` 优先适配 Codex，尊重 `CODEX_HOME`，默认 `~/.codex/config.toml`。仅按明确选择注册，保留无关配置。WorkBuddy 的路径与运行环境在 Mac 上另验。Hermes 先手工验证，DeepSeek Harness 按实测能力选择 STDIO 或 CLI |
 | 发布 | `packaging/build.cjs` 分离 Windows 编译及 EXE 嵌入步骤。`Geekworm-Mail-<版本>-macos.zip` 只含 `INSTALL.md`、`install.command`、`geekworm-mail`、`geekworm-mail.cjs`。脚本使用 LF 并保留执行权限。两个打包任务不得清空对方产物 |
 
+**P1 已完成**　`@platform/*` 在 `tsconfig.json` 中指向 `src/windows/*`。其中 `local.ts` 管理路径、凭据编码和预览保护，`settings.ts` 对接 WinForms，`clients.ts` 处理启动路径、注册匹配和安装文件。账号与服务器绑定、配置校验、客户端配置读写及预览授权仍由共用代码负责。Windows 资源编译入口为 `packaging/build-windows.cjs`。后续 macOS 构建需选择对应平台模块，避免引入 Windows 资源。
+
 **写操作的前置条件**　发送与管理预览在 Windows 继续使用 DPAPI。macOS 的预览保护方式在 P2 确定，必须能跨进程核对账号、操作、正文、收件人和附件，拒绝篡改、过期及重复提交。凭据的 Base64 编码不提供完整性保护。验证通过前不得开放提交。
 
 ## 3. 两种入口的统一约定

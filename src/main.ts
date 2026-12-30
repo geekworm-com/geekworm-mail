@@ -14,7 +14,7 @@ import { address, MailError } from './model'
 import { promptPassword, saveSecret, secretPath } from './local'
 import { check, explain } from './setup'
 import { init, loadConfig } from './config'
-import { settings } from './settings'
+import { settings } from '@platform/settings'
 
 declare const VERSION: string
 declare const THIRD_PARTY: string
@@ -181,7 +181,7 @@ function configurePassword(email: string, action: string) {
   if (action === 'clear') rmSync(secretPath(id), { force: true })
   else if (action === 'set') {
     if (!process.stdin.isTTY) throw new MailError('INTERACTIVE_ONLY')
-    // Read from the Windows console without echo. Never put passwords in arguments.
+    // Read from the console without echo. Never put passwords in arguments.
     process.stderr.write('Client password (hidden, Enter to finish, Esc to cancel): ')
     const raw = promptPassword()
     try {

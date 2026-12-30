@@ -1,13 +1,13 @@
 import { isDeepStrictEqual } from 'node:util'
 import { existsSync, lstatSync, readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { configFile as file } from '@platform/local'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { configuration, MailError } from './model'
 import { saveSecret, secretPath } from './local'
 import { Store } from './store'
 
-export const file = join(__dirname, 'config.json')
+export { file }
 const template = require('../build/template.json')
 const encode = (data: unknown) => JSON.stringify(data, null, 2) + '\n'
 function rawFile() {

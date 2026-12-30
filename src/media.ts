@@ -16,7 +16,7 @@ import { PassThrough } from 'node:stream'
 import { MessageStructureObject } from 'imapflow'
 import { connection } from './imap'
 import { address, MailError } from './model'
-import { dataRoot } from './local'
+import { attachmentCache } from '@platform/local'
 import type { Store } from './store'
 
 export const mediaSchema = z
@@ -66,7 +66,7 @@ export async function media(s: Store, o: z.output<typeof mediaSchema>) {
     : s.db.prepare('SELECT * FROM attachments WHERE message_row=? AND part=?').get(r.id, o.part)
   if (!eml && !att) throw new MailError('PART_NOT_FOUND')
   const name = eml ? r.record_id + '.eml' : String(att!.name || 'part-' + o.part)
-  const cache = join(dataRoot(), 'attachments')
+  const cache = attachmentCache()
   const dir = o.dir && isAbsolute(o.dir) && existsSync(o.dir) ? realpathSync(o.dir) : undefined
   if (o.dir && (!dir || !statSync(dir).isDirectory())) throw new MailError('INVALID_DIRECTORY')
   const dest = dir ? join(dir, safe(name)) : undefined

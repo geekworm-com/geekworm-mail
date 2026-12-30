@@ -7,7 +7,8 @@ import MarkdownIt = require('markdown-it')
 import { createTransport } from 'nodemailer'
 import parse from 'nodemailer/lib/addressparser'
 import { address, Config, MailError } from './model'
-import { dataRoot, dpapi, readSecret } from './local'
+import { dataRoot, readSecret } from './local'
+import { protectPreview, unprotectPreview } from '@platform/local'
 import { special } from './manage'
 import { connection } from './imap'
 import type { Store, Account } from './store'
@@ -260,7 +261,7 @@ export async function send(s: Store, o: z.output<typeof sendSchema>, keys: strin
       }
     }
     const payload = Buffer.from(JSON.stringify({ id, expires, version: VERSION, d, hash }))
-    writeFileSync(join(dir, 'preview-' + id), dpapi('Protect', payload), { flag: 'wx' })
+    writeFileSync(join(dir, 'preview-' + id), protectPreview(payload), { flag: 'wx' })
     return { mode, previewId: id, expires: new Date(expires).toISOString(), ...preview }
   }
   if (
@@ -282,7 +283,7 @@ export async function send(s: Store, o: z.output<typeof sendSchema>, keys: strin
     }
   }
   if (!existsSync(path)) throw new MailError('PREVIEW_EXPIRED')
-  const saved = JSON.parse(dpapi('Unprotect', readFileSync(path)).toString())
+  const saved = JSON.parse(unprotectPreview(readFileSync(path)).toString())
   if (saved.id !== previewId || saved.expires <= Date.now() || saved.version !== VERSION)
     throw new MailError('PREVIEW_EXPIRED')
   const { a, preview: m, hash, files } = await compose(s, draft.parse(saved.d), previewId)
