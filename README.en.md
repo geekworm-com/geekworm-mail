@@ -1,30 +1,51 @@
 # Geekworm Mail
 
-[简体中文](README.md) · **English** · [Latest release](https://github.com/geekworm-com/geekworm-mail/releases/latest) · [Installation guide](packaging/INSTALL.md)
+[简体中文](README.md) · **English** · [Latest release](https://github.com/geekworm-com/geekworm-mail/releases/latest) · [Windows setup](packaging/INSTALL.md) · [macOS setup](packaging/macos/INSTALL.md)
 
-**Geekworm Mail is a local email MCP server and command-line tool (CLI) for Windows.** Work in natural language with Codex, WorkBuddy, or any client that supports local MCP over stdio. You can also run commands directly and use JSON results in scripts. Both modes share the same accounts and cache.
+**Geekworm Mail is a local email MCP server and command-line tool (CLI) for Windows and macOS.** Work in natural language with Codex, WorkBuddy, or any client that supports local MCP over stdio. You can also run commands directly and use JSON results in scripts. Both modes share the same accounts and cache.
 
-## Download for Windows x64
+## Download 0.11.0
 
-**[Download Geekworm Mail 0.10.4 (Windows x64, ZIP)](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.10.4/Geekworm-Mail-0.10.4-win-x64.zip)**
+**[Windows x64 ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.11.0/Geekworm-Mail-0.11.0-win-x64.zip)** · **[macOS ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.11.0/Geekworm-Mail-0.11.0-macos.zip)**
 
-Read the `INSTALL.md` included in the ZIP before installing.
+Read the included `INSTALL.md` first. Both platforms require local Node.js 22.23.4+ with SQLite and FTS5.
 
-Requires .NET Framework 4.x and **Node.js 22.23.4 or later for Windows x64**. The installer checks the system runtime first, then the one bundled with WorkBuddy. If SQLite and FTS5 checks pass, no additional setup is needed. Otherwise install [Node.js LTS for Windows x64](https://nodejs.org/en/download) with Add to PATH enabled and click 重新检测 (Retry).
+**macOS** CLI and discovery of all nine tools in the Codex engine were tested on a Mac mini M4. Intel Macs and a cold launch from Finder remain unverified. See the macOS quick start below.
+
+**Windows x64** also requires .NET Framework 4.x. The installer checks the system runtime first, then the one bundled with WorkBuddy. If SQLite and FTS5 checks pass, no additional setup is needed. Otherwise install [Node.js LTS for Windows x64](https://nodejs.org/en/download) with Add to PATH enabled and click 重新检测 (Retry).
 
 ## Key features
 
 - **On-demand sync and full-text search.** Fetch new mail over IMAP and search cached subjects and bodies locally with SQLite FTS5. Opening a client does not fetch mail. Reading preserves unread status by default.
 - **Threads and duplicate detection.** Follow references within the selected account and see missing or ambiguous links. If a Message-ID is missing or invalid, a SHA-256 fingerprint helps identify possible copies without inferring reply relationships.
 - **Attachments and replies.** Download attachments, inline images, and original EML files. Attach local files, save drafts to the server, or preview and confirm before sending via SMTP.
-- **Multiple accounts, one installation.** Clients running under the same Windows user share accounts and cached mail. No separate database server or background service is required.
+- **Multiple accounts, one installation.** Clients running under the same OS user share accounts and cached mail. No separate database server or background service is required.
 - **Incoming mail encoding (0.10.4).** When parsing bodies labeled UTF-8, Geekworm Mail recovers characters such as 🌐 from CESU-8 surrogate pairs found in some Foxmail messages. Existing cached messages are unchanged.
 - **Quoted replies (0.10.0).** Replies, reply-all messages and reply drafts include the selected message after your signature, including its existing history. Referenced CID images are embedded when available. Ordinary attachments are excluded. Use `quote: false` or `send --json draft.json --no-quote` to omit the quote while retaining thread headers.
 - **One message, two formats.** HTML and Markdown produce HTML and plain-text alternatives in one message, including the signature. Plain-text messages stay plain.
 - **Body previews (0.10.0).** Search and thread items use `preview` in place of `summary`. It contains the first 240 characters of the plain-text body. Full-text search still covers the entire body. AI clients can summarize messages on demand. Geekworm Mail does not store AI summaries.
 - **Sender priority.** Search, read and thread results include `priority`. The optional skill lists high-priority messages first and groups unmarked messages with normal ones.
 
-## Quick start
+## macOS quick start
+
+Open Terminal in the extracted folder. Omit `--register codex` for CLI-only use. The installer leaves your PATH unchanged.
+
+```sh
+./install.command --register codex
+~/.local/bin/geekworm-mail --init
+```
+
+Enter your address and server settings in `~/Library/Application Support/Geekworm Mail/config.json`. Leave the password field empty. Replace the example address below and enter your app password at the hidden prompt.
+
+```sh
+~/.local/bin/geekworm-mail --credential user@example.com set
+~/.local/bin/geekworm-mail --check
+~/.local/bin/geekworm-mail --status
+```
+
+**macOS stores app passwords in reversible Base64. Anyone who can read the credential files can recover the passwords.** Protect your data and backups. Reopen Codex after registration. To upgrade or roll back, rerun the installer from a compatible package. Preview removal with `~/.local/bin/geekworm-mail --uninstall` and add `--confirmed` after review.
+
+## Windows quick start
 
 ### 1. Choose how to install
 
@@ -96,13 +117,15 @@ geekworm-mail search CRC --account a@example.invalid
 ## Data and safety
 
 - Windows DPAPI protects each app password for the current Windows user. Each account has a separate `.dpapi` file under `%LOCALAPPDATA%\Geekworm\Mail\credentials\`. The GUI never writes plaintext passwords to JSON. A successful import clears any manually entered password fields.
-- Local data lives in `%LOCALAPPDATA%\Geekworm\Mail`. Your AI client may receive requested mail and attachments. Follow your organization's data handling policies.
+- Windows data lives in `%LOCALAPPDATA%\Geekworm\Mail`. Your AI client may receive requested mail and attachments. Follow your organization's data handling policies.
 - Review the preview before confirming a send, draft, move, or folder change. Deleting a message moves it to Trash. SMTP acceptance does not guarantee delivery. Verify uncertain outcomes before resubmitting.
-- Keep `config.json` safe. To remove the program, see [unregistering and uninstalling](packaging/INSTALL.md#取消注册和卸载).
+- Keep `config.json` safe. To remove the Windows program, see [unregistering and uninstalling](packaging/INSTALL.md#取消注册和卸载).
 
 ## Build from source
 
-Development and packaging use Windows x64, the .NET Framework 4.x C# compiler, Node.js, PowerShell 7 and OpenSSL from Git for Windows. Use a clean checkout and keep personal settings out of `build/` and `dist/`.
+On macOS, install Node.js and OpenSSL, then run `npm ci` and `npm test`. The ZIP is written to `build/macos/`.
+
+Windows development and packaging use Windows x64, the .NET Framework 4.x C# compiler, Node.js, PowerShell 7 and OpenSSL from Git for Windows. Use a clean checkout and keep personal settings out of `build/` and `dist/`.
 
 ```powershell
 npm ci --ignore-scripts
@@ -112,7 +135,7 @@ npm test
 
 ## Optional Geekworm Mail skill
 
-Copy the contents of [skill/](skill/) into `%USERPROFILE%\.codex\skills\geekworm-mail`. Copy profile.example.md and signature.example.html from references to the installed skill root as `profile.md` and `signature.html`. Set your account, CC rules and full sign-off. Keep credentials out of these files.
+Copy [skill/](skill/) to `~/.codex/skills/geekworm-mail` on macOS or to `%USERPROFILE%\.codex\skills\geekworm-mail` on Windows. Copy profile.example.md and signature.example.html from references to the installed skill root as `profile.md` and `signature.html`. Set your account, CC rules and full sign-off. Keep credentials out of these files.
 
 Restart Codex and try “$geekworm-mail list new mail” in a fresh chat. The assistant adds the signature before preview. Direct CLI and MCP calls leave the body unchanged.
 

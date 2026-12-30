@@ -1,30 +1,51 @@
 # Geekworm Mail
 
-**简体中文** · [English](README.en.md) · [最新版本](https://github.com/geekworm-com/geekworm-mail/releases/latest) · [安装指南](packaging/INSTALL.md)
+**简体中文** · [English](README.en.md) · [最新版本](https://github.com/geekworm-com/geekworm-mail/releases/latest) · [Windows 安装](packaging/INSTALL.md) · [macOS 安装](packaging/macos/INSTALL.md)
 
-**Geekworm Mail 是 Windows 上的本地邮件 MCP Server 和命令行工具（CLI）。** 在 Codex、WorkBuddy 或其他支持本地 MCP（stdio）的客户端里用自然语言处理邮件，也能直接运行命令，用脚本读取 JSON 结果。两种方式共用同一套邮箱配置和缓存。
+**Geekworm Mail 是 Windows 和 macOS 上的本地邮件 MCP Server 和命令行工具（CLI）。** 在 Codex、WorkBuddy 或其他支持本地 MCP（stdio）的客户端里用自然语言处理邮件，也能直接运行命令，用脚本读取 JSON 结果。两种方式共用同一套邮箱配置和缓存。
 
-## 下载 Windows x64 版
+## 下载 0.11.0
 
-**[下载 Geekworm Mail 0.10.4（Windows x64，ZIP）](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.10.4/Geekworm-Mail-0.10.4-win-x64.zip)**
+**[Windows x64 ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.11.0/Geekworm-Mail-0.11.0-win-x64.zip)** · **[macOS ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.11.0/Geekworm-Mail-0.11.0-macos.zip)**
 
-安装前请阅读 ZIP 包内的 `INSTALL.md`。
+请先阅读对应压缩包内的 `INSTALL.md`。两个平台均需本机 Node.js 22.23.4+（含 SQLite 和 FTS5）。
 
-需要 .NET Framework 4.x 和 **Windows x64 Node.js 22.23.4 或更高版本**。安装器先查找系统 Node.js，再检查 WorkBuddy 自带的版本。通过 SQLite 和 FTS5 检测即可使用，无需另装依赖。若未通过，请从 [Node.js 官网](https://nodejs.org/en/download) 安装 Windows x64 LTS，保留 Add to PATH，再点击“重新检测”。
+**macOS** 已在 Mac mini M4 验证 CLI 和 Codex 引擎的九项工具发现。Intel Mac 和 Finder 冷启动尚未验证。参阅下方 macOS 快速开始。
+
+**Windows x64** 还需要 .NET Framework 4.x 和 x64 版 Node.js。安装器先查找系统 Node.js，再检查 WorkBuddy 自带的版本。通过 SQLite 和 FTS5 检测即可使用，无需另装依赖。若未通过，请从 [Node.js 官网](https://nodejs.org/en/download) 安装 Windows x64 LTS，保留 Add to PATH，再点击“重新检测”。
 
 ## 核心特性
 
 - **按需同步与全文搜索**　用 IMAP 增量收取邮件，用 SQLite FTS5 在本地搜索已同步的主题和正文。启动客户端不会自动收信，默认保留未读状态。
 - **会话追踪与副本识别**　按邮件引用串联当前账号可见的往来，提示缺失或有歧义的引用。原始 Message-ID 缺失或无效时，用 SHA-256 内容指纹识别可能相同的副本，指纹不用于推断回复关系。
 - **附件与回复**　下载附件、内嵌图片和原始 EML，直接附加本地文件。可保存服务器草稿，或预览并确认后通过 SMTP 发信。
-- **多账号共用一套安装**　同一 Windows 用户可在多个客户端间共用账号和缓存。无需单独部署数据库或后台服务。
+- **多账号共用一套安装**　同一系统用户可在多个客户端间共用账号和缓存。无需单独部署数据库或后台服务。
 - **收信编码兼容（0.10.4）**　新解析的 UTF-8 正文可识别部分 Foxmail 邮件中的 CESU-8 代理对，保留 🌐 等字符。已缓存的乱码不会自动修复。
 - **回复引用（0.10.0）**　回复、回复全部和回复草稿会在签名后引用所选来信，保留其中已有的历史内容。按需嵌入引用中的 CID 图片，不重发普通附件。用 `quote: false` 或 `send --json draft.json --no-quote` 可关闭正文引用，仍保留会话关联。
 - **双格式邮件**　HTML 和 Markdown 自动生成同一封邮件的 HTML 与纯文本版本，签名只需维护一份 HTML。纯文本邮件保持纯文本。
 - **正文预览（0.10.0）**　清单和会话的 `preview` 替代 `summary`，显示正文前 240 个字符。搜索仍覆盖全文。AI 客户端按需生成摘要，数据库只保存原文预览。
 - **发件人优先级**　搜索、阅读和会话结果提供 `priority`。可选 Skill 优先展示高优先级来信，未标注与普通优先级同组。详见[使用手册](packaging/USAGE.md#搜索阅读和会话)。
 
-## 快速开始
+## macOS 快速开始
+
+解压后，在该目录的终端运行下列命令。只使用 CLI 时去掉 `--register codex`。安装程序不修改 PATH。
+
+```sh
+./install.command --register codex
+~/.local/bin/geekworm-mail --init
+```
+
+在 `~/Library/Application Support/Geekworm Mail/config.json` 填写邮箱与服务器参数，密码字段留空。将下面的示例邮箱换成自己的邮箱，在终端隐藏输入客户端密码。
+
+```sh
+~/.local/bin/geekworm-mail --credential user@example.com set
+~/.local/bin/geekworm-mail --check
+~/.local/bin/geekworm-mail --status
+```
+
+**macOS 凭据采用可逆 Base64 编码，能读取文件的人可以还原密码。** 请保护用户目录和备份。注册后重新打开 Codex。升级、回退和卸载见 [macOS 安装说明](packaging/macos/INSTALL.md)。
+
+## Windows 快速开始
 
 ### 1. 选择安装方式
 
@@ -96,13 +117,15 @@ geekworm-mail search CRC --account a@example.invalid
 ## 数据与操作安全
 
 - 每个邮箱的客户端密码由 Windows DPAPI 按当前用户加密，分别保存在 `%LOCALAPPDATA%\Geekworm\Mail\credentials\` 下的 `.dpapi` 文件中。GUI 不写入明文密码。手填的 password 会在导入成功后清空。
-- 本地数据保存在 `%LOCALAPPDATA%\Geekworm\Mail`。AI 客户端可能收到你请求的邮件正文和附件，请遵守公司数据处理要求。
+- Windows 本地数据保存在 `%LOCALAPPDATA%\Geekworm\Mail`。AI 客户端可能收到你请求的邮件正文和附件，请遵守公司数据处理要求。
 - 发送、保存草稿、移动邮件及修改文件夹前，先核对预览再确认。删除只移至回收站。SMTP 接受邮件不代表最终送达，结果未知时请先核实，避免重复发送。
-- 请妥善保管 `config.json`。如需移除程序，参阅[取消注册与卸载](packaging/INSTALL.md#取消注册和卸载)。
+- 请妥善保管 `config.json`。Windows 用户如需移除程序，参阅[取消注册与卸载](packaging/INSTALL.md#取消注册和卸载)。
 
 ## 从源码构建
 
-开发和打包使用 Windows x64、.NET Framework 4.x 自带的 C# 编译器、Node.js、PowerShell 7 和 Git for Windows 自带的 OpenSSL。请在干净的项目目录执行，勿在 `build/` 或 `dist/` 中放置个人配置。
+macOS 使用 Node.js 和 OpenSSL，依次执行 `npm ci` 和 `npm test`，生成的 ZIP 位于 `build/macos/`。
+
+Windows x64 开发和打包使用 .NET Framework 4.x 自带的 C# 编译器、Node.js、PowerShell 7 和 Git for Windows 自带的 OpenSSL。请在干净的项目目录执行，勿在 `build/` 或 `dist/` 中放置个人配置。
 
 ```powershell
 npm ci --ignore-scripts
@@ -112,13 +135,13 @@ npm test
 
 ## 可选的 Geekworm Mail Skill
 
-将 [skill/](skill/) 下的全部内容复制到 `%USERPROFILE%\.codex\skills\geekworm-mail`。将 references 下的 profile.example.md 和 signature.example.html 复制到安装后的技能根目录，分别命名为 `profile.md` 和 `signature.html`，替换示例地址、抄送规则和完整落款。不要填写邮箱密码。
+macOS 请将 [skill/](skill/) 下的全部内容复制到 `~/.codex/skills/geekworm-mail`，Windows 则复制到 `%USERPROFILE%\.codex\skills\geekworm-mail`。将 references 下的 profile.example.md 和 signature.example.html 复制到安装后的技能根目录，分别命名为 `profile.md` 和 `signature.html`，替换示例地址、抄送规则和完整落款。不要填写邮箱密码。
 
 重新打开 Codex，在新对话里输入“$geekworm-mail 拉一下新邮件”。签名由 AI 在预览前合并，单独使用 CLI 或 MCP 时不会自动追加。
 
 ## 项目资料
 
-- [安装指南](packaging/INSTALL.md) · [使用手册](packaging/USAGE.md)
+- [Windows 安装](packaging/INSTALL.md) · [macOS 安装](packaging/macos/INSTALL.md) · [使用手册](packaging/USAGE.md)
 - [需求规格](docs/Geekworm-Mail-MCP-V1.0-需求规格说明书.md) · [技术设计与开发计划](docs/Geekworm-Mail-V1.0-技术设计与开发计划.md)
 - [附件验收标准](docs/ACCEPTANCE.md#附件五个场景) · [验收记录](docs/ACCEPTANCE.md)
 - [源码](src/) · [测试](tests/) · [打包脚本](packaging/)
