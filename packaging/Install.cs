@@ -328,24 +328,62 @@ internal static class Install
         }
     }
 
+    // Use the Unicode shell interface even on Windows with a non-Chinese system locale.
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+    class ShellLink { }
+
+    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"),
+        InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellLinkW {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder path, int size, IntPtr data, uint flags);
+        void GetIDList(out IntPtr id);
+        void SetIDList(IntPtr id);
+        void GetDescription(IntPtr text, int size);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string text);
+        void GetWorkingDirectory(IntPtr path, int size);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string path);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder args, int size);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string args);
+        void GetHotkey(out ushort key);
+        void SetHotkey(ushort key);
+        void GetShowCmd(out int cmd);
+        void SetShowCmd(int cmd);
+        void GetIconLocation(IntPtr path, int size, out int index);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int index);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, uint reserved);
+        void Resolve(IntPtr window, uint flags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string path);
+    }
+
     internal static void Menu(string root, string folder, bool remove) {
         string dir=Path.Combine(root,"Geekworm Mail");
         if(!remove) Directory.CreateDirectory(dir);
         if(!Directory.Exists(dir)) return;
-        dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         foreach(bool settings in new[]{true,false}){
             string path=Path.Combine(dir,settings?"邮箱设置.lnk":"打开安装目录.lnk");
             string target=settings?Path.Combine(folder,"geekworm-mail.cmd"):folder;
             string arguments=settings?"--settings":"";
             if(remove && !File.Exists(path)) continue;
-            dynamic link=shell.CreateShortcut(path);
-            if(File.Exists(path) && (!String.Equals(link.TargetPath,target,StringComparison.OrdinalIgnoreCase)
-                || link.Arguments!=arguments)) continue;
-            if(remove) { File.Delete(path); continue; }
-            link.TargetPath=target;
-            link.Arguments=arguments;
-            link.WorkingDirectory=folder;
-            link.Save();
+            var link=(IShellLinkW)new ShellLink();
+            try {
+                var file=(System.Runtime.InteropServices.ComTypes.IPersistFile)link;
+                if(File.Exists(path)) {
+                    file.Load(path, 0);
+                    var actual=new System.Text.StringBuilder(32768);
+                    var args=new System.Text.StringBuilder(32768);
+                    link.GetPath(actual, actual.Capacity, IntPtr.Zero, 4); // SLGP_RAWPATH
+                    link.GetArguments(args, args.Capacity);
+                    if(!String.Equals(actual.ToString(),target,StringComparison.OrdinalIgnoreCase)
+                        || args.ToString()!=arguments) continue;
+                }
+                if(remove) { File.Delete(path); continue; }
+                link.SetPath(target);
+                link.SetArguments(arguments);
+                link.SetWorkingDirectory(folder);
+                file.Save(path, true);
+            } finally {
+                Marshal.ReleaseComObject(link);
+            }
         }
         if(remove && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
     }
