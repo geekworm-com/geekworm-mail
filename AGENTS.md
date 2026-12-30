@@ -12,7 +12,7 @@
 
 - Windows x64 仅交付一份程序，依赖本机 x64 Node.js 22.23.4+、内置 SQLite 和 FTS5。TypeScript 打包为 geekworm-mail.cjs，CMD 和 MCP 共用入口。安装器和程序共用 packaging/runtime.cjs 检测，失败时提供安装指引，不自动安装 Node.js。
 - CLI 使用 `geekworm-mail <命令>`，单次执行后退出。业务结果向标准输出写 JSON，诊断走标准错误。完整成功返回 0，其余情况返回非零并说明实际结果。
-- 本地 MCP 由客户端启动 `node.exe geekworm-mail.cjs mcp`（使用 WorkBuddy 内置 Node.js 注册时由 `install.exe --mcp` 动态定位并启动），标准输出仅承载协议消息，连接关闭后退出。优先验证 Codex 和 WorkBuddy。无需后台服务，不监听端口。
+- Windows 本地 MCP 由客户端启动 `node.exe geekworm-mail.cjs mcp`（使用 WorkBuddy 内置 Node.js 注册时由 `install.exe --mcp` 动态定位并启动），标准输出仅承载协议消息，连接关闭后退出。优先验证 Codex 和 WorkBuddy。无需后台服务，不监听端口。
 - 两个入口仅负责调用方式与结果封装。复用同一套邮件处理、校验、错误语义和发送授权逻辑，保持九项能力一致。售后偏好放入可选 Skill。
 
 | CLI / MCP | 职责 |
@@ -29,6 +29,12 @@
 
 V1.0 不做自动分发、转发、自动回复、工单、ERP 或 管理后台，不改造邮件群组，不做后台轮询。保留现有邮件客户端的使用习惯。
 
+## macOS 适配（规划）
+
+- 按[技术设计与开发计划](./docs/Geekworm-Mail-V1.0-技术设计与开发计划.md)第 2.3、7 节实施。P0 只更新文档。目标 0.11.0，优先 Mac mini M4 和 Codex，仅提供 CLI 与本地 MCP STDIO。
+- 复用九项能力与现有数据库。macOS 使用 `~/Library/Application Support/Geekworm Mail/config.json`，通过 `--init` 和 `--credential` 配置。按账号保存 Base64 编码的客户端密码，目录 `0700`、文件 `0600`。编码可逆，禁止输出编码值。写操作须先通过 M05。
+- 保持 Windows 0.10.4 的路径、DPAPI、GUI、注册方式和独立构建流程兼容。平台差异不得改变共用业务规则。Windows 按 A01～A26 回归，macOS 补验 M01～M06，分别记录实测结果。
+
 ## 邮件操作边界
 
 - 移动、移至回收站、建文件夹及重命名均须先展示预览并获明确授权。不得永久删除。保存服务器草稿使用 mail_send 的 draft 模式，不能调用 SMTP。未知结果先核验，不自动重试。
@@ -38,17 +44,17 @@ V1.0 不做自动分发、转发、自动回复、工单、ERP 或 管理后台�
 - 回复须定位到具体账号下的原邮件副本。优先使用有效的 `Reply-To`，缺失时使用 `From`。多个或异常地址须在预览中提示。只用有效的原始邮件标识建立回复引用。
 - 拟稿、翻译和预览均不得发信。提交前核对发件账号、收件人、抄送、密送、主题、正文及附件。仅在用户明确授权具体内容和对象后发送，已确认且未变化的预览无需重复确认。
 - 区分 SMTP 接受、部分失败、结果未知和已发送副本核验状态。结果未知时不得自动重发。
-- 程序同目录 config.json 是唯一账号配置源，禁止旧格式解析或自动迁移。每个有效账号必须独立指定 imap、smtp 的 host、port 和 security。仅允许模板和 GUI 预设提供服务商参数。直接 TLS 或强制 STARTTLS，验证证书。
-- 安装、双击或 --settings 仅在文件缺失时创建模板。--init 默认保护已有文件，--force 先备份。配置编辑器和凭据组件放在 src/windows/，安装器放在 packaging/。用 Windows 当前用户 DPAPI 分账号保存密码。GUI 经私有管道传递，不将密码写入 JSON。手动临时填写的 password 在导入后清空。禁止在命令行、日志、数据库及输出中暴露密码。仅显式测试连接或 --check 执行登录检查，不收发邮件。
+- 每个平台仅使用一份 config.json 作为账号配置源，Windows 放在程序同目录，禁止旧格式解析或自动迁移。每个有效账号必须独立指定 imap、smtp 的 host、port 和 security。仅允许模板和 GUI 预设提供服务商参数。直接 TLS 或强制 STARTTLS，验证证书。
+- Windows 安装、双击或 --settings 仅在文件缺失时创建模板。--init 默认保护已有文件，--force 先备份。配置编辑器和凭据组件放在 src/windows/，安装器放在 packaging/。用 Windows 当前用户 DPAPI 分账号保存密码。GUI 经私有管道传递，不将密码写入 JSON。手动临时填写的 password 在导入后清空。禁止在命令行、日志、数据库及输出中暴露密码。仅显式测试连接或 --check 执行登录检查，不收发邮件。
 
 ## 本地数据
 
-- 同一 Windows 用户的 CLI 和多个 MCP 进程共享配置、凭据引用、SQLite 和附件缓存，支持并发访问。数据位置独立于启动目录与程序位置，升级保留数据。
+- 同一台电脑的同一操作系统用户的 CLI 和多个 MCP 进程共享配置、凭据引用、SQLite 和附件缓存，支持并发访问。数据位置独立于启动目录与程序位置，升级保留数据。
 - 直接按本地路径读取待发附件、正文和截图。文件不可读或确认后内容变化时停止发送。下载时防止路径越界和静默覆盖。
 
 - 仅按需同步。首次和后续同步均由拉取最新邮件（`search` / `mail_search`）或手动同步及补录（`sync` / `mail_sync`）触发。客户端打开、程序启动、查看帮助、工具发现、空闲及查询同步状态均不触发同步。
 - 已缓存历史只查本地缓存。超出覆盖范围时只按需补查缺失部分或提示缺口。读取单封邮件或下载附件不得触发邮箱整体同步。
-- 仅保留 `accounts`、`messages`、`attachments` 三张业务表，另用 FTS5 建索引。按 Windows 用户隔离配置及缓存。
+- 仅保留 `accounts`、`messages`、`attachments` 三张业务表，另用 FTS5 建索引。按操作系统用户隔离配置及缓存。
 - 账号、文件夹、UIDVALIDITY 和 UID 共同定位 IMAP 副本。`mail_key` 仅用于关联候选副本，允许重复，不据此覆盖、删除或选择发送对象。
 - 有效的原始 `Message-ID` 直接用作 `mail_key`。缺失或无效时按需求第 4.1 节生成确定性指纹，排除接收账号及投递差异。内部指纹不得写入邮件头。
 - 附件默认只同步元数据，下载后按内容的 SHA-256 复用缓存文件，保留各自原名及邮件关联。不得为计算邮件指纹预先下载附件。
@@ -56,11 +62,11 @@ V1.0 不做自动分发、转发、自动回复、工单、ERP 或 管理后台�
 
 ## 验证与交付
 
-- 每次发布时同步更新 README.md 和 README.en.md 的下载版本号及一个 ZIP 直链，保留 releases/latest 入口。发布后核对链接与 GitHub 最新正式版的附件地址一致。
+- 每次发布时同步更新 README.md 和 README.en.md 的下载版本号及每个已发布平台的 ZIP 直链，保留 releases/latest 入口。发布后核对链接与 GitHub 最新正式版的附件地址一致。
 
 - 从 `0.1.0` 起使用三段式版本号，仅使用数字和点号。小改动或修复递增第三位，新增功能递增第二位，重大升级递增第一位，低位归零。以 package.json 的版本号为准，同步更新 package-lock.json。
 
-- 构建、测试和打包的中间文件及摘要留在 `build/`。`dist/` 仅发布一个 `Geekworm-Mail-<版本>-win-x64.zip`，包含 INSTALL.md、install.exe、geekworm-mail.cmd 和 geekworm-mail.cjs。安装流程统一维护在 packaging/INSTALL.md，静默安装仅按明确指定的客户端注册，不读取邮箱密码或收发邮件。第三方许可声明通过 `--licenses` 查看。清理时保留升级测试基线 `build/geekworm-mail-p5.exe`。
+- 构建、测试和打包的中间文件及摘要留在 `build/`。Windows 在 `dist/` 仅发布一个 `Geekworm-Mail-<版本>-win-x64.zip`，包含 INSTALL.md、install.exe、geekworm-mail.cmd 和 geekworm-mail.cjs。Windows 安装流程统一维护在 packaging/INSTALL.md，静默安装仅按明确指定的客户端注册，不读取邮箱密码或收发邮件。第三方许可声明通过 `--licenses` 查看。清理时保留升级测试基线 `build/geekworm-mail-p5.exe`。
 
 - 按 A01、A18、A20～A22 验证安装环境和发布包、多进程并发、按需同步、[本地附件体验](./docs/ACCEPTANCE.md#附件五个场景)和双模式一致性。
 - 按需求第 7 节选择与改动相关的验收项。测试优先使用合成或脱敏样本，禁止将真实邮件、附件、账号配置或缓存数据库提交到版本库。
