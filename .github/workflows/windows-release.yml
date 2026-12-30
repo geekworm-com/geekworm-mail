@@ -1,0 +1,35 @@
+name: Windows release checks
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm test
+      - name: Check upgrade and rollback with Windows 0.10.4
+        shell: pwsh
+        run: |
+          $zip = 'build/previous.zip'
+          Invoke-WebRequest 'https://github.com/geekworm-com/geekworm-mail/releases/download/v0.10.4/Geekworm-Mail-0.10.4-win-x64.zip' -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne '502d62e0c750e2d610561709996dba2b4d8f58d2f0ac8f46a9f554bd96d0f8ed') { throw 'Unexpected baseline digest' }
+          Expand-Archive $zip build/previous
+          node tests/release.mjs build/previous/geekworm-mail.cjs
+      - name: Package and verify Windows x64
+        shell: pwsh
+        run: ./packaging/package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/Geekworm-Mail-*-win-x64.zip
+          if-no-files-found: error
+          retention-days: 7
