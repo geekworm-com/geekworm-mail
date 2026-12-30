@@ -1,4 +1,4 @@
-import { cacheDir } from './config.mjs'
+import { cacheDir, mac } from './config.mjs'
 import {config as setConfig} from './config.mjs'
 import { pdf as makePDF, png } from './samples.mjs'
 import assert from 'node:assert/strict'
@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { createServer } from 'node:tls'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
-import { readFileSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs'
+import { chmodSync, readFileSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { simpleParser } from 'mailparser'
@@ -278,6 +278,20 @@ export async function features({ root, exe, prefix, env, Store, saveSecret, cli,
     writeFileSync(json, JSON.stringify(sample))
     const view = await cli('send', '--json', json)
     assert.equal(view.data.mode, 'preview')
+    if (mac) {
+      const before = deliveries.length
+      chmodSync(localPDF, 0o000)
+      try {
+        assert.throws(() => readFileSync(localPDF), { code: 'EACCES' })
+        assert.equal((await cli('send', '--json', json)).code, 'FILE_UNREADABLE')
+        assert.equal((await call('send', sample)).code, 'FILE_UNREADABLE')
+        assert.equal((await call('send', confirm(view.data.previewId))).code, 'FILE_UNREADABLE')
+        assert.equal(deliveries.length, before)
+      } finally {
+        chmodSync(localPDF, 0o600)
+      }
+      console.log('PASS M04 macOS EACCES before preview and after confirmation, no delivery')
+    }
     assert.equal((await call('send', confirm(view.data.previewId))).data.delivery, 'accepted')
     const data = await simpleParser(deliveries.at(-1))
     assert.deepEqual(data.attachments.find((x) => x.filename === '中文 说明.pdf').content, bytes)

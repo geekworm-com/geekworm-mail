@@ -1,5 +1,20 @@
 # Geekworm Mail 验收记录
 
+## 0.11.0 Mac mini M4 实测（P4，部分通过）
+
+P3 基线 `b158f73`。Apple M4（Mac16,10），macOS 26.6.1 arm64，Node.js 26.0.0，Codex CLI 0.180.0-alpha.5.1。开发 ZIP 的 SHA-256 为 `1b3710d764d8fe38f20ae0a2565b5fd49078baf8aa6ed17725b0999b838db75c`。本机 `npm test` 通过。经用户授权，已保留真实安装和 Codex 注册。邮件测试仅用隔离目录、合成样本和回环服务器。
+
+| 项目 | 本次结果 |
+| --- | --- |
+| M01 部分通过 | 用 ditto 将本地 ZIP 解压至含中文的目录，核对脚本、CJS 和执行位。运行 install.command --register codex，程序与解压文件逐字节一致，在 /private/tmp 直接运行 geekworm-mail --version --json 返回 0.11.0。开发包无下载隔离标记，未验收浏览器下载后的首次双击和系统提示 |
+| M02 通过 | 伪终端双账号独立录入、读取和清除，核对隐藏输入、绑定、权限、重建备份及输出。未配置实际邮箱 |
+| M03 部分通过 | 实际用户配置文件权限 0600。用 codex mcp get 核对注册项，再以 `node tests/codex-macos.mjs` 启动本机 Codex app-server 查询 geekworm_mail，发现九项工具，未创建真实邮箱数据目录。另在隔离目录用精简 PATH 通过工具发现。系统将 com.openai.codex 解析至 ChatGPT.app，自动化工具禁止操作该应用，未重启当前会话，未验证 Finder 冷启动后的界面 |
+| M04 通过（模拟邮箱） | CLI 和两个独立 MCP 进程并发查询返回相同结果，模拟 IMAP 未收到额外连接。中文及空格路径的 PDF、PNG 字节一致。撤销 PDF 读取权限后系统返回 EACCES，CLI 和 MCP 预览及已有预览的提交均返回 FILE_UNREADABLE，模拟投递数不变 |
+| M05 通过（模拟邮箱） | 复验预览篡改、调换、过期、内容变化、并发提交、重放和结果未知，草稿保存期间 SMTP 连接数为零 |
+| M06 通过（模拟升级） | 隔离目录复验两个不同内容的构建，安装回退、卸载预览、配置变化拒绝确认及个人数据保留通过。未卸载真实安装，未跨正式版本测试 |
+
+桌面端补验时从 Finder 重新启动客户端，查看 geekworm_mail 工具列表。正式下载包可用后，在干净环境核对首次打开及权限提示。实际邮箱、其他客户端和 Windows 回归另行记录。
+
 ## 0.11.0 macOS 安装与 Codex 接入（P3，开发版）
 
 macOS 26.6.1 arm64、Node.js 26.0.0。使用隔离的 HOME 和 CODEX_HOME，未修改真实安装目录、shell 启动文件或客户端注册。

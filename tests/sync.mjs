@@ -325,9 +325,22 @@ try {
     const call = async (name, args) =>
       JSON.parse((await client.callTool({ name: 'mail_' + name, arguments: args })).content[0].text)
     const baseline = traffic
-    assert.equal((await call('sync', { mode: 'status' })).data.folders.INBOX.validity, 11)
-    await call('search', { query: 'CRC' })
-    assert.equal(traffic, baseline)
+    const peer = new Client({ name: 'concurrent-reader', version: '1' })
+    try {
+      await peer.connect(new StdioClientTransport({ command: exe, args: [...prefix, 'mcp'], env, cwd: root }))
+      assert.equal((await peer.listTools()).tools.length, 9)
+      const [status, local, first, second] = await Promise.all([
+        call('sync', { mode: 'status' }), find(), call('search', { query: 'CRC' }),
+        peer.callTool({ name: 'mail_search', arguments: { query: 'CRC' } }),
+      ])
+      assert.equal(status.data.folders.INBOX.validity, 11)
+      assert.deepEqual(first.data.items, local)
+      assert.deepEqual(JSON.parse(second.content[0].text).data.items, local)
+      assert.equal(traffic, baseline)
+      console.log('PASS CLI and two MCP sessions return identical cached results without IMAP')
+    } finally {
+      await peer.close()
+    }
     inbox.push(6)
     const latest = await call('search', { query: 'CRC', latest: true })
     assert.equal(latest.data.sync.added, 1)
