@@ -150,7 +150,7 @@ async function result(fn: () => unknown) {
   }
 }
 async function mcp() {
-  loadConfig()
+  if (windows) loadConfig()
   const server = new McpServer(
     { name: 'geekworm-mail', version: VERSION },
     {
@@ -213,7 +213,8 @@ function cli(op: string, args: string[]) {
           '--uninstall [--confirmed] (preview first, keep user data)',
           '--init [--force] (create config.json beside program, force backs up and resets)',
           '--settings (open Windows mailbox editor, user enters credentials privately)',
-        ] : ['--init [--force] (~/Library/Application Support/Geekworm Mail/config.json)']),
+        ] : ['--register codex', '--unregister codex', '--status',
+          '--uninstall [--confirmed] (preview first, keep user data)', '--init [--force] (~/Library/Application Support/Geekworm Mail/config.json)']),
         '--check [--account email] (IMAP and SMTP login only, defaults to all accounts)',
         '--licenses (third-party notices)',
         '--accounts',
@@ -227,6 +228,7 @@ function cli(op: string, args: string[]) {
       disabled: [],
       readOnly: false,
     }
+  if (!windows && op === '--install-macos') return clientCommand(op, args, VERSION)
   if (['--status', '--register', '--unregister', '--uninstall'].includes(op)) return clientCommand(op, args, VERSION)
   if (op === '--version') return { version: VERSION }
   if(op==='--init' && (!args.length || (args.length===1 && args[0]==='--force'))) return init(args.length===1)
@@ -347,11 +349,11 @@ function display(op: string, data: unknown) {
 
 MCP 管理
   mcp                           启动本地 MCP 服务
-  --mcp-config                  输出客户端配置 JSON${windows ? `
+  --mcp-config                  输出客户端配置 JSON
   --status                      查看程序路径和注册状态
-  --register codex|workbuddy    注册到指定客户端
-  --unregister codex|workbuddy  取消注册
-  --uninstall [--confirmed]     默认预览，加 --confirmed 执行卸载` : ''}
+  --register ${windows ? 'codex|workbuddy' : 'codex          '}    注册到指定客户端
+  --unregister ${windows ? 'codex|workbuddy' : 'codex          '}  取消注册
+  --uninstall [--confirmed]     默认预览，加 --confirmed 执行卸载
 
 账号管理
   --check [--account 邮箱]      检查全部或指定邮箱的收发登录，不发信
@@ -363,8 +365,9 @@ MCP 管理
   --help      查看帮助，例如 geekworm-mail search --help
   --version   查看版本
   --licenses  查看第三方许可声明
-  --json      ${windows ? '帮助、版本、初始化、设置、连接检查、状态、注册、取消注册和卸载' : '帮助、版本、初始化和连接检查'}输出 JSON`
+  --json      ${windows ? '帮助、版本、初始化、设置、连接检查、状态、注册、取消注册和卸载' : '帮助、版本、初始化、连接检查、状态、注册、取消注册和卸载'}输出 JSON`
   }
+  if (op === '--install-macos') return title + '\n程序  ' + d.program
   if (op === '--version') return title
   if (op === '--init') return '已创建 ' + d.file + (d.backup ? '\n备份 ' + d.backup : '')
   if (op === '--settings') return '邮箱设置窗口已关闭'
@@ -374,7 +377,9 @@ MCP 管理
     invalid: '无法读取配置，请检查文件格式和权限', disabled: '已禁用，可在客户端的 MCP 设置中启用' }
   if (op === '--status') {
     const { clients, paths } = data as Record<string, Record<string, string>>
-    return [title, '程序  ' + d.program, '用户 PATH  ' + (d.userPath == null ? '未知，请检查用户环境变量和临时目录权限' : d.userPath ? '已加入' : '未加入'),
+    return [title, '程序  ' + d.program,
+      ...(windows ? ['用户 PATH  ' + (d.userPath == null ? '未知，请检查用户环境变量和临时目录权限' : d.userPath ? '已加入' : '未加入')]
+        : ['Node.js  ' + d.node, '命令入口  ' + d.launcher]),
       '当前进程 PATH  ' + (d.processPath ? '已加入' : '未加入'),
       ...Object.entries(clients).map(([key, state]) => key + '  ' + (states[state] ?? state) + '  ' + paths[key])].join('\n')
   }
@@ -382,7 +387,8 @@ MCP 管理
     const { unregister, removeFiles } = data as Record<string, string[]>
     return [d.mode === 'preview' ? '卸载预览（未执行）' : '已卸载',
       ...unregister.map(p => '取消注册  ' + p), ...(d.removePath ? ['移出用户 PATH  ' + d.removePath] : []),
-      ...removeFiles.map(p => '删除  ' + p), '移除指向本目录的 Geekworm Mail 开始菜单快捷方式。', '保留 config.json、用户数据、技能和其他文件。'].join('\n')
+      ...removeFiles.map(p => '删除  ' + p),
+      ...(windows ? ['移除指向本目录的 Geekworm Mail 开始菜单快捷方式。'] : []), '保留 config.json、用户数据、技能和其他文件。'].join('\n')
   }
   return d.client + '  ' + (states[d.state] ?? d.state) + (d.changed ? '' : '（无变化）') + '\n' + d.path
 }
@@ -405,7 +411,7 @@ if (windows && op === '--installer-clients' && !args.length) {
     process.exitCode = 1
   })
 } else {
-  const management = ['--init','--settings','--help', '--version', '--check', '--status', '--register', '--unregister', '--uninstall'].includes(op)
+  const management = (!windows && op === '--install-macos') || ['--init','--settings','--help', '--version', '--check', '--status', '--register', '--unregister', '--uninstall'].includes(op)
   const text = (management || args.includes('--help')) && !args.includes('--json')
   result(() => cli(op, management ? args.filter(arg => arg !== '--json') : args)).then((out) => {
     if (!text) console.log(JSON.stringify(out))

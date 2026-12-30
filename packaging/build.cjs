@@ -51,3 +51,17 @@ esbuild.buildSync(options)
 const file = options.outfile
 const hash = require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 fs.writeFileSync(file+'.sha256', hash+'  geekworm-mail.cjs\n')
+if (mac) {
+  const files = ['install.command', 'geekworm-mail', 'INSTALL.md']
+  for (const name of files) {
+    const dest = join('build/macos', name)
+    fs.copyFileSync(join('packaging/macos', name), dest)
+    fs.chmodSync(dest, name.endsWith('.md') ? 0o644 : 0o755)
+  }
+  if (process.platform === 'darwin') {
+    const tmp = require('node:crypto').randomUUID() + '.zip'
+    require('node:child_process').execFileSync('/usr/bin/zip', ['-Xq', tmp, ...files, 'geekworm-mail.cjs'],
+      { cwd: 'build/macos' })
+    fs.renameSync(join('build/macos', tmp), join('build/macos', 'Geekworm-Mail-' + version + '-macos.zip'))
+  }
+}

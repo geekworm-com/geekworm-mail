@@ -1,19 +1,15 @@
-import { dirname, basename } from 'node:path'
-import { randomUUID, createHash } from 'node:crypto'
+import { dirname } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import {
-  serverConfig, paths, folder, program, matchesServer, registeredFolder, onProcessPath, pathTool, companionFiles,
-} from '@platform/clients'
+import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { serverConfig, paths, matchesServer } from '@platform/clients'
 const { parse: toml } = require('smol-toml')
 import { parseTree, getNodeValue, modify, applyEdits, type Node, type ParseError } from 'jsonc-parser/lib/esm/main'
 import { MailError } from './model'
 
-export { serverConfig }
-
-const name = 'geekworm_mail'
+export const name = 'geekworm_mail'
 type Client = keyof typeof paths
-const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+export const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 function parse(client: Client, text: string) {
   if (client === 'codex') return toml(text) as Record<string, unknown>
   const errors: ParseError[] = []
@@ -39,7 +35,7 @@ function readConfig(path: string) {
   if (!stat.isFile() || stat.nlink !== 1) throw new MailError('UNSAFE_CLIENT_CONFIG')
   return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path))
 }
-function inspect(client: Client) {
+export function inspect(client: Client) {
   const path = paths[client]
   const group = client === 'codex' ? 'mcp_servers' : 'mcpServers'
   try {
@@ -57,7 +53,7 @@ function inspect(client: Client) {
     return { client, path, original, text, doc, group, servers, state }
   } catch { throw new MailError('INVALID_' + client.toUpperCase() + '_CONFIG') }
 }
-function plan(client: Client, add: boolean) {
+export function plan(client: Client, add: boolean) {
   const { path, original, text, doc, group, servers, state } = inspect(client)
   if (state === 'conflict') throw new MailError('CLIENT_ENTRY_CONFLICT')
   if (add === (state !== 'absent')) return { path, state, changed: false }
@@ -98,60 +94,6 @@ function plan(client: Client, add: boolean) {
   } }
 }
 
-function status(client: Client) {
+export function status(client: Client) {
   try { return inspect(client).state } catch { return 'invalid' }
-}
-// Read only registration metadata without executing code in the selected destination.
-export function installerClients() {
-  return Object.fromEntries((['codex','workbuddy'] as const).map(client => {
-    try {
-      const {servers, state} = inspect(client)
-      const entry = servers[name]
-      if (state === 'absent') return [client, 'absent']
-      if (object(entry) && typeof entry.command === 'string' && !('url' in entry) &&
-          entry.enabled !== false && entry.disabled !== true && Array.isArray(entry.args)) {
-        const dir = registeredFolder(entry.command, entry.args)
-        if (dir) return [client, dir]
-      }
-    } catch { /* Leave inaccessible or conflicting entries alone. */ }
-    return [client, 'unavailable']
-  }))
-}
-function digest(path: string) {
-  return createHash('sha256').update(readFileSync(path)).digest('base64')
-}
-export async function clientCommand(op: string, args: string[], version: string) {
-  const [client] = args
-  if (op === '--register' || op === '--unregister') {
-    if (args.length !== 1 || (client !== 'codex' && client !== 'workbuddy')) throw new MailError('INVALID_INPUT')
-    const update = plan(client, op === '--register')
-    update.apply?.()
-    return { client, path: update.path, state: update.state, changed: update.changed }
-  }
-  const clients = { codex: status('codex'), workbuddy: status('workbuddy') }
-  if (op === '--status' && !args.length) {
-    let userPath
-    try { userPath = pathTool(false) } catch { userPath = null }
-    const processPath = onProcessPath()
-    return { version, program, userPath, processPath, clients, paths }
-  }
-  if (op !== '--uninstall' || (args.length && (args.length !== 1 || client !== '--confirmed')))
-    throw new MailError('INVALID_INPUT')
-  if (basename(program).toLowerCase() !== 'geekworm-mail.cjs')
-    throw new MailError('UNSAFE_INSTALL_LOCATION')
-  const updates = (['codex', 'workbuddy'] as const)
-    .filter(key => clients[key] !== 'conflict').map(key => plan(key, false)).filter(p => p.changed)
-  const files = companionFiles()
-  const hash = digest(program)
-  if (existsSync(program + '.sha256') && readFileSync(program + '.sha256','utf8').split(/\s/)[0] === Buffer.from(hash,'base64').toString('hex'))
-    files.push(program + '.sha256')
-  const userPath = pathTool(false)
-  const summary = { clients, unregister: updates.map(u => u.path), removePath: userPath ? folder : null, removeMatchingShortcuts: true,
-    removeFiles: [...files, program], keep: ['config.json', 'user data', 'skills', 'other files'] }
-  if (!args.length) return { ...summary, mode: 'preview' }
-  for (const update of updates) update.apply?.()
-  pathTool(true)
-  for (const file of files) rmSync(file)
-  rmSync(program)
-  return { ...summary, mode:'removed' }
 }

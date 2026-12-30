@@ -1,5 +1,14 @@
 # Geekworm Mail 验收记录
 
+## 0.11.0 macOS 安装与 Codex 接入（P3，开发版）
+
+macOS 26.6.1 arm64、Node.js 26.0.0。使用隔离的 HOME 和 CODEX_HOME，未修改真实安装目录、shell 启动文件或客户端注册。
+
+- M01 在包含中文、空格及单引号的目录解压四文件 ZIP，执行安装、重复安装和跨目录启动。核对安装器默认不注册、同名文件冲突时保留原文件。未验证下载隔离标记、Finder 双击与无 Node.js 实机。
+- M03 使用实际 Codex CLI 的 `mcp get geekworm_mail --json` 读取隔离注册项，确认绝对路径。MCP SDK 按注册项在精简 PATH 下启动，未配置邮箱时发现九项工具且不创建业务数据。配置后与 CLI 查询同一账号的同步状态。验证重复注册、取消注册、无关配置保留、无效 TOML 与同名冲突。Finder 启动的 Codex 留到 P4。
+- M06 使用两个不同内容的模拟构建覆盖安装及回退，逐字节核对配置、凭据、数据库和个人文件。验证直接确认被拒绝，预览后配置变化须重新预览，已修改的启动器不会被覆盖或删除。尚未跨正式 macOS 版本实测。
+- Windows 目标 TypeScript 检查通过，Windows 安装和注册回归待实机。
+
 ## 0.11.0 macOS 核心（P2，开发版）
 
 macOS 26.6.1 arm64、Node.js 26.0.0、SQLite 3.53.4、OpenSSL 3.6.3。使用隔离 HOME、临时数据库及本机回环模拟 IMAP、SMTP，`npm test` 通过。未连接真实邮箱，未发送真实邮件。

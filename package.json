@@ -7,7 +7,7 @@
     "build:windows": "tsc --noEmit && node packaging/build.cjs",
     "test:windows": "npm run build:windows && node tests/runtime.mjs && node tests/coverage.mjs && node tests/registration.mjs && node tests/settings.mjs && node tests/run.mjs && node tests/sync.mjs",
     "build:macos": "tsc --noEmit -p tsconfig.macos.json && node packaging/build.cjs macos",
-    "test:macos": "npm run build:macos && node tests/runtime.mjs && node tests/coverage.mjs && node tests/macos.mjs && node tests/sync.mjs"
+    "test:macos": "npm run build:macos && node tests/runtime.mjs && node tests/coverage.mjs && node tests/macos.mjs && node tests/install-macos.mjs && node tests/sync.mjs"
   },
   "type": "commonjs",
   "devDependencies": {

@@ -122,6 +122,10 @@ const hints: Record<string, string> = {
 export function explain(code: string, command?: string) {
   if (process.platform === 'darwin') {
     const mac: Record<string, string> = {
+      UNSAFE_INSTALL_LOCATION: '请通过 ~/.local/bin/geekworm-mail 卸载，并核对安装目录的所有者和类型。',
+      INSTALL_CONFLICT: '安装文件已更改或存在同名文件。请核对 ~/.local/bin/geekworm-mail 和 ~/.local/share/geekworm-mail，保留个人文件后再试。',
+      UNINSTALL_PREVIEW_REQUIRED: '请先运行 geekworm-mail --uninstall 查看最新清单，再加 --confirmed 确认。',
+      INVALID_CODEX_HOME: '请将 CODEX_HOME 设置为绝对路径。',
       NO_ACCOUNTS: '请在 ~/Library/Application Support/Geekworm Mail/config.json 中填写邮箱，再运行 --credential <邮箱> set。',
       ACCOUNT_NOT_CONFIGURED: '未找到指定邮箱，请核对 config.json 中的 email。',
       CONFIG_MISSING: '找不到 config.json，请运行 geekworm-mail --init。',
@@ -131,6 +135,8 @@ export function explain(code: string, command?: string) {
       CREDENTIAL_SAVE_FAILED: '请检查用户数据目录的写入权限。',
       UNSUPPORTED_COMMAND: '当前 macOS 版本不支持此命令，请查看 --help。',
     }
+    if (code === 'INVALID_INPUT' && (command === '--register' || command === '--unregister'))
+      return '请运行 geekworm-mail ' + command + ' codex。'
     if (mac[code]) return mac[code] + '（错误代码 ' + code + '）'
   }
   const pos = /^JSON_SYNTAX_(\d+)_(\d+)$/.exec(code)

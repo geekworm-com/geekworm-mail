@@ -1,0 +1,28 @@
+# Geekworm Mail macOS 安装说明
+
+使用 macOS 13.5 及以上和本机 Node.js 22.23.4+（含 SQLite 与 FTS5），推荐 [Node.js 24 LTS](https://nodejs.org/)。安装程序不会下载 Node.js。
+
+解压后双击 `install.command`，或在解压目录的终端运行 `./install.command`。只在明确需要注册 Codex 时运行 `./install.command --register codex`。安装不需要管理员权限，不修改 shell 配置，不连接邮箱。
+
+程序位于 `~/.local/share/geekworm-mail/`。未将 `~/.local/bin` 加入 PATH 时，可直接使用下列命令。若使用自定义 CODEX_HOME，请在注册、查询和卸载时保持同一个绝对路径。
+
+```sh
+~/.local/bin/geekworm-mail --status
+~/.local/bin/geekworm-mail --init
+```
+
+在 `~/Library/Application Support/Geekworm Mail/config.json` 中填写邮箱和服务器参数。保留空密码字段，在终端用自己的邮箱替换示例地址。
+
+```sh
+~/.local/bin/geekworm-mail --credential user@example.com set
+~/.local/bin/geekworm-mail --check
+~/.local/bin/geekworm-mail --register codex
+```
+
+**客户端密码按账号以可逆 Base64 编码保存。能读取凭据文件的人可以还原密码。** 请保护数据目录和备份。使用 `--credential user@example.com clear` 清除指定账号凭据。`--check` 仅检查登录。
+
+注册后重新打开 Codex。其他支持 STDIO 的客户端可参考 `--mcp-config`。用 `--unregister codex` 取消注册。若 Node.js 路径将改变，先取消注册，再重新安装和注册。遇到同名冲突时先核对原配置，程序不会覆盖它。
+
+升级或回退时，解压目标版本的兼容 macOS 包并再次运行安装脚本。安装文件如被手动改动会停止替换。请保留原包并事先备份数据。
+
+卸载前先运行 `~/.local/bin/geekworm-mail --uninstall`。核对清单后运行 `~/.local/bin/geekworm-mail --uninstall --confirmed`。保留账号、凭据、邮件库、附件缓存及个人文件。
