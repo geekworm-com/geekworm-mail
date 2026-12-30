@@ -26,7 +26,16 @@ class InstallerTests
         }
         var missing=Install.Detect(new[]{root});
         Assert(missing.code=="NODE_NOT_FOUND" && !missing.node.installed);
+        string title = "Geekworm Mail " + Environment.GetEnvironmentVariable("TEST_VERSION");
+        var versions = Path.Combine(root, @".workbuddy\binaries\node\versions");
+        Assert(!Install.WorkBuddyLocations(root).Any(Directory.Exists));
+        var selected = Path.Combine(Directory.CreateDirectory(Path.Combine(versions,"24.12.1-6")).FullName,"node.exe");
+        Directory.CreateDirectory(Path.Combine(versions,"24.9.0-2"));
+        File.Copy(Environment.GetEnvironmentVariable("TEST_NODE"), selected);
+        var found = Install.Detect(Install.WorkBuddyLocations(root));
+        Assert(found.code=="OK" && found.node.path==selected && found.node.fts5);
         using(var form=Install.Guide(missing)) {
+            Assert(form.Text.Contains(title));
             Click(form,"重新检测");
             Assert(form.DialogResult==DialogResult.Retry);
         }
@@ -35,18 +44,26 @@ class InstallerTests
             string dest = Install.Destination(source + " 安装 测试");
             string program = "geekworm-mail.cjs";
             Directory.CreateDirectory(source);
-            using (var form = Install.InstallerWindow(source)) {
+            var clients=new System.Collections.Generic.Dictionary<string,string> {{"codex", Install.SuggestedFolder()},{"workbuddy","absent"}};
+            using (var form = Install.InstallerWindow(source, found.node, clients)) {
+                var c=(CheckBox)form.Controls["codex"];
+                var w=(CheckBox)form.Controls["workbuddy"];
+                var state=form.Controls["codexState"];
+                Assert(state.Text=="✓  Codex 已注册" && state.ForeColor.G>state.ForeColor.R);
+                Assert(!c.Enabled && w.Enabled && !w.Checked);
+                Assert(((CheckBox)form.Controls["settings"]).Checked);
+                Assert(form.Text.Contains(title) && form.Controls.OfType<Label>().Any(l => l.Text.Contains(found.node.version)));
                 Control target = form.Controls["target"];
                 string suggested = target.Text;
                 Assert(suggested == Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     @"Programs\Geekworm\Mail"));
                 Click(form, "使用当前目录");
-                Assert(target.Text == source);
+                Assert(target.Text == source && state.Text.Contains("其他目录") && !c.Enabled);
                 Click(form, "建议目录");
-                Assert(target.Text == suggested);
+                Assert(target.Text == suggested && state.Text=="✓  Codex 已注册");
                 target.Text = dest;
                 Assert(((Button)form.CancelButton).DialogResult == DialogResult.Cancel);
-                Assert(((Button)form.AcceptButton).DialogResult == DialogResult.OK);
+                Assert(((Button)form.AcceptButton).DialogResult == DialogResult.OK && ((Button)form.AcceptButton).Text=="确认安装");
                 Click(form, "取消");
                 Assert(form.DialogResult == DialogResult.Cancel && !Directory.Exists(dest));
             }

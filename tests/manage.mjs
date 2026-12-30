@@ -162,11 +162,13 @@ export async function management({ root, ca, Store, saveSecret, cli, env, exe, p
     assert.equal(uncertain.data.unknown, true)
     assert.equal((await submit('delete', lost.previewId)).status, 'error')
     assert.equal(db.get(ref).deletedAt, null)
-    const preview = ok(await call('send', { action: 'reply', ref, body: 'draft-only' }))
+    const preview = ok(await call('send', { action: 'reply', ref, format:'html', body: '<p>draft-only</p>' }))
     const draft = ok(await cli('send', '--draft', preview.previewId, '--confirmed'))
     assert.equal(draft.draft, 'saved')
     assert.match(mime, /In-Reply-To: <41@example.invalid>/i)
-    assert.match(mime, /draft-only/)
+    const savedMime=await (await import('mailparser')).simpleParser(mime)
+    assert.match(savedMime.html,/draft-only[\s\S]*blockquote/)
+    assert.match(savedMime.text,/draft-only[\s\S]*正文123/)
     assert.equal((await cli('send', '--submit', preview.previewId, '--confirmed')).status, 'partial')
     console.log(
       'PASS folder, batch trash, restore, stale UID, uncertain result, draft, body limits via CLI and MCP',

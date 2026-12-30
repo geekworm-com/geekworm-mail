@@ -8,9 +8,9 @@
 
 **[Download Geekworm Mail 0.9.0 (Windows x64, ZIP)](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.9.0/Geekworm-Mail-0.9.0-win-x64.zip)**
 
-Read the included `INSTALL.md` before installing.
+The link above points to the published release. The instructions below describe build 0.10.3. Follow the `INSTALL.md` included in your download.
 
-Requires .NET Framework 4.x and **Node.js 24 or later for Windows x64**. No separate SQLite, npm package installation or PowerShell is required. Extract the ZIP and double-click `install.exe`. It checks the Node.js version, architecture, SQLite and FTS5. If prompted, install the [Windows x64 LTS release](https://nodejs.org/en/download) with Add to PATH enabled, then click 重新检测 (Retry).
+Requires .NET Framework 4.x and **Node.js 22.23.4 or later for Windows x64**. The installer checks the system runtime first, then the one bundled with WorkBuddy. If SQLite and FTS5 checks pass, no additional setup is needed. Otherwise install [Node.js LTS for Windows x64](https://nodejs.org/en/download) with Add to PATH enabled and click 重新检测 (Retry).
 
 ## Key features
 
@@ -18,6 +18,10 @@ Requires .NET Framework 4.x and **Node.js 24 or later for Windows x64**. No sepa
 - **Threads and duplicate detection.** Follow references within the selected account and see missing or ambiguous links. If a Message-ID is missing or invalid, a SHA-256 fingerprint helps identify possible copies without inferring reply relationships.
 - **Attachments and replies.** Download attachments, inline images, and original EML files. Attach local files, save drafts to the server, or preview and confirm before sending via SMTP.
 - **Multiple accounts, one installation.** Clients running under the same Windows user share accounts and cached mail. No separate database server or background service is required.
+- **Quoted replies (0.10.0).** Replies, reply-all messages and reply drafts include the selected message after your signature, including its existing history. Referenced CID images are embedded when available. Ordinary attachments are excluded. Use `quote: false` or `send --json draft.json --no-quote` to omit the quote while retaining thread headers.
+- **One message, two formats.** HTML and Markdown produce HTML and plain-text alternatives in one message, including the signature. Plain-text messages stay plain.
+- **Body previews (0.10.0).** Search and thread items use `preview` in place of `summary`. It contains the first 240 characters of the plain-text body. Full-text search still covers the entire body. AI clients can summarize messages on demand. Geekworm Mail does not store AI summaries.
+- **Sender priority.** Search, read and thread results include `priority`. The optional skill lists high-priority messages first and groups unmarked messages with normal ones.
 
 ## Quick start
 
@@ -31,7 +35,7 @@ The ZIP includes [INSTALL.md](packaging/INSTALL.md). Installation and registrati
 
 Alternatively, run `start "" /wait ".\install.exe" --silent --register codex` in Command Prompt from the extracted folder. Substitute `workbuddy` to register WorkBuddy. See [AI installation steps and exit codes](packaging/INSTALL.md#让-ai-安装) (Chinese).
 
-**Install manually.** Double-click `install.exe`, confirm the destination and follow the [client registration guide](packaging/INSTALL.md#接入-codex-或-workbuddy). Other local stdio clients can use the settings printed by `geekworm-mail --mcp-config`.
+**Install manually.** Double-click `install.exe`. Hover over the Node.js row to see its path. Choose a folder and optionally select Codex, WorkBuddy or both. Existing registrations stay unchanged. Mailbox settings open by default after installation. Other local stdio clients can use the [launch configuration](packaging/INSTALL.md#接入-codex-或-workbuddy) printed by `geekworm-mail --mcp-config`.
 
 ### 2. Set up mailboxes in the desktop app
 

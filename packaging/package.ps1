@@ -35,7 +35,10 @@ $settingsPath = Join-Path $test 'config.json'
 if ($LASTEXITCODE -or $created.data.file -ne [IO.Path]::GetFullPath($settingsPath)) { throw 'Wrong configuration location' }
 if ((Get-FileHash $settingsPath).Hash -ne (Get-FileHash build/template.json).Hash) { throw 'Unexpected configuration template' }
 $server = (& $bin @prefix --mcp-config | ConvertFrom-Json).mcpServers.geekworm_mail
-if ($LASTEXITCODE -or $server.command -ne $bin -or ($server.args -join '|') -ne (($prefix + 'mcp') -join '|')) { throw 'MCP config mismatch' }
+if ($LASTEXITCODE) { throw 'MCP config failed' }
+if ($bin -like '*\.workbuddy\binaries\node\*') {
+  if ($server.command -ne (Join-Path $test 'install.exe') -or ($server.args -join '|') -ne '--mcp') { throw 'WorkBuddy launcher mismatch' }
+} elseif ($server.command -ne $bin -or ($server.args -join '|') -ne (($prefix + 'mcp') -join '|')) { throw 'MCP config mismatch' }
 [IO.File]::Move($temp,$archive)
 $hash = (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant()
 Write-Output "PASS verified $($files.Count) files and executable $version"

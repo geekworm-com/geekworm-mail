@@ -98,10 +98,10 @@ const cursorSchema = z.object({
 })
 type Row = Record<string, string | number | null>
 const fields =
-  'id,record_id,subject,seen,flagged,folder,received_at,sent_at,from_addr,to_addr,cc,reply_to,deleted_at,message_id,mail_key,in_reply_to,refs,substr(body,1,240) AS excerpt,EXISTS(SELECT 1 FROM attachments WHERE message_row=messages.id) AS files'
+  'id,record_id,priority,subject,seen,flagged,folder,received_at,sent_at,from_addr,to_addr,cc,reply_to,deleted_at,message_id,mail_key,in_reply_to,refs,body_preview,EXISTS(SELECT 1 FROM attachments WHERE message_row=messages.id) AS files'
 const current =
   "account_id=? AND id<=? AND NOT EXISTS(SELECT 1 FROM json_each(?, '$.folders') f WHERE f.key=messages.folder AND json_extract(f.value,'$.validity')<>messages.uid_validity)"
-function summary(a: Account, r: Row) {
+function listItem(a: Account, r: Row) {
   return {
     ref: [a.db_id, a.id, r.record_id].join('/'),
     account: a.address,
@@ -110,6 +110,7 @@ function summary(a: Account, r: Row) {
     inReplyTo: r.in_reply_to,
     references: r.refs,
     subject: r.subject,
+    priority: r.priority,
     from: r.from_addr,
     to: r.to_addr,
     cc: r.cc,
@@ -122,9 +123,20 @@ function summary(a: Account, r: Row) {
     flagged: !!r.flagged,
     deletedAt: r.deleted_at,
     hasAttachment: !!r.files,
-    summary: r.excerpt,
+    preview: r.body_preview,
   }
 }
+// Fetch a whole page at once and restore its snapshot order.
+function pageItems(s: Store, a: Account, page: Row[]) {
+  if (!page.length) return []
+  const ids = page.map((r) => r.id)
+  const rows = s.db
+    .prepare('SELECT ' + fields + ' FROM messages WHERE id IN (SELECT value FROM json_each(?))')
+    .all(JSON.stringify(ids)) as Row[]
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  return ids.map((id) => listItem(a, byId.get(id)!))
+}
+
 function snapshot(
   s: Store,
   a: Account,
@@ -175,13 +187,22 @@ export function interval(o: z.output<typeof searchSchema>) {
 export function search(s: Store, o: z.output<typeof searchSchema>, ok = true) {
   const a = s.account(o.account)
   const p = snapshot(s, a, o, ok)
-  const params: (string | number)[] = [a.id, p.max, a.sync_state]
-  const where = [current]
+  const params: (string | number)[] = [a.id, p.max]
+  const where = ['account_id=? AND id<=?']
   const progress = state(a.sync_state).folders
-  if (!o.folder && !o.includeDeleted)
-    where.push(
-      "NOT EXISTS(SELECT 1 FROM json_each(?, '$.folders') h WHERE h.key=messages.folder AND json_extract(h.value,'$.hidden')=1)",
-    )
+  // Build folder sets once per search. Untracked folders remain visible.
+  if (o.folder) {
+    const validity = progress[o.folder]?.validity
+    if (validity !== undefined) {
+      where.push('uid_validity=?')
+      params.push(validity)
+    }
+  } else if (Object.keys(progress).length) {
+    where.push(`(folder NOT IN (SELECT key FROM json_each(?, '$.folders'))
+      OR (folder,uid_validity) IN (SELECT key,json_extract(value,'$.validity')
+        FROM json_each(?, '$.folders') WHERE ? OR NOT coalesce(json_extract(value,'$.hidden'),0)))`)
+    params.push(a.sync_state, a.sync_state, +!!o.includeDeleted)
+  }
   const { from, until } = interval(o)
   const words = [o.query?.trim() || '', ...(o.keywords ?? [])].filter(Boolean)
   const scope = JSON.stringify(o.folder ?? null)
@@ -197,7 +218,6 @@ export function search(s: Store, o: z.output<typeof searchSchema>, ok = true) {
     o.unread === undefined &&
     o.flagged === undefined &&
     o.hasAttachment === undefined
-  if (!o.folder && !o.includeDeleted) params.push(a.sync_state)
   const boundary = track ? JSON.parse(a.list_state)[scope] : undefined
   if (boundary) {
     for (const [folder, b] of Object.entries(
@@ -275,8 +295,7 @@ export function search(s: Store, o: z.output<typeof searchSchema>, ok = true) {
     rows = lookup()
   }
   const info = paginate(p, o.limit, rows)
-  const get = s.db.prepare('SELECT ' + fields + ' FROM messages WHERE id=?')
-  const items = rows.slice(p.offset, p.offset + o.limit).map((r) => summary(a, get.get(r.id) as Row))
+  const items = pageItems(s, a, rows.slice(p.offset, p.offset + o.limit))
   const folders = o.folder
     ? [o.folder]
     : Object.keys(progress).filter((f) => o.includeDeleted || !progress[f].hidden)
@@ -397,8 +416,7 @@ export function thread(s: Store, o: z.output<typeof threadSchema>) {
   for (const r of found) for (const t of edges.get(r)!) found.add(t)
   const timeline = rows.filter((r) => found.has(r))
   const info = paginate(p, o.limit, timeline)
-  const get = s.db.prepare('SELECT ' + fields + ' FROM messages WHERE id=?')
-  const items = timeline.slice(p.offset, p.offset + o.limit).map((r) => summary(a, get.get(r.id) as Row))
+  const items = pageItems(s, a, timeline.slice(p.offset, p.offset + o.limit))
   const unresolved = new Set(timeline.flatMap((r) => missing.get(r) ?? []))
   for (const r of timeline) if (ambiguous.has(String(r.message_id))) unresolved.add(String(r.message_id))
   return {

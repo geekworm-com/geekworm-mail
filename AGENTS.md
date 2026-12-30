@@ -10,9 +10,9 @@
 
 ## V1.0 范围
 
-- Windows x64 仅交付一份程序，依赖本机 x64 Node.js 24+、内置 SQLite 和 FTS5。TypeScript 打包为 geekworm-mail.cjs，CMD 和 MCP 共用入口。安装器和程序共用 packaging/runtime.cjs 检测，失败时提供安装指引，不自动安装 Node.js。
+- Windows x64 仅交付一份程序，依赖本机 x64 Node.js 22.23.4+、内置 SQLite 和 FTS5。TypeScript 打包为 geekworm-mail.cjs，CMD 和 MCP 共用入口。安装器和程序共用 packaging/runtime.cjs 检测，失败时提供安装指引，不自动安装 Node.js。
 - CLI 使用 `geekworm-mail <命令>`，单次执行后退出。业务结果向标准输出写 JSON，诊断走标准错误。完整成功返回 0，其余情况返回非零并说明实际结果。
-- 本地 MCP 由客户端启动 `node.exe geekworm-mail.cjs mcp`，标准输出仅承载协议消息，连接关闭后退出。优先验证 Codex 和 WorkBuddy。无需后台服务，不监听端口。
+- 本地 MCP 由客户端启动 `node.exe geekworm-mail.cjs mcp`（使用 WorkBuddy 内置 Node.js 注册时由 `install.exe --mcp` 动态定位并启动），标准输出仅承载协议消息，连接关闭后退出。优先验证 Codex 和 WorkBuddy。无需后台服务，不监听端口。
 - 两个入口仅负责调用方式与结果封装。复用同一套邮件处理、校验、错误语义和发送授权逻辑，保持九项能力一致。售后偏好放入可选 Skill。
 
 | CLI / MCP | 职责 |

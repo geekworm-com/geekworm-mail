@@ -84,7 +84,7 @@ const progress = JSON.stringify({ folders: { INBOX: { validity: 3, high: 11, cov
 const boundary = JSON.stringify({ null: { INBOX: { validity: 3, uid: 9 } } })
 db.prepare('UPDATE accounts SET sync_state=?,list_state=?').run(progress, boundary)
 db.prepare(
-  "INSERT INTO messages VALUES(1,?,?,'INBOX',3,11,'<x@demo.invalid>','<x@demo.invalid>','','','x@demo.invalid','','','','','购买','2026-04-01T00:00:00Z','2026-04-01T00:00:00Z','X1202 中文升级','','',0,0,NULL,'2026-04-01T00:00:00Z')",
+  "INSERT INTO messages(id,record_id,account_id,folder,uid_validity,uid,mail_key,message_id,in_reply_to,refs,from_addr,sender,to_addr,cc,reply_to,subject,sent_at,received_at,body,html,headers,seen,flagged,deleted_at,synced_at) VALUES(1,?,?,'INBOX',3,11,'<x@demo.invalid>','<x@demo.invalid>','','','x@demo.invalid','','','','','购买','2026-04-01T00:00:00Z','2026-04-01T00:00:00Z','X1202 中文升级','','Importance: High',0,0,NULL,'2026-04-01T00:00:00Z')",
 ).run(id, a.id)
 db.exec('INSERT INTO search_index(rowid,subject,body) SELECT id,subject,body FROM messages')
 db.prepare("INSERT INTO attachments VALUES(1,1,'2','附件 测试.pdf',12,'application/pdf',NULL,?,?)").run(
@@ -144,6 +144,9 @@ copyFileSync(rc,app)
 assert.equal(cli('--version', '--json').data.version, version)
 check()
 await mcp()
+assert.equal(cli('search','X1202').data.items[0].priority,'high')
+assert.equal(cli('get',ref).data.priority,'high')
+assert.equal(cli('search','X1202').data.items[0].preview,'X1202 中文升级')
 console.log('PASS upgrade',oldVersion,'to',version,'CLI/SDK and stdio exit')
 const future = new DatabaseSync(dbPath)
 future.exec('PRAGMA user_version=2')

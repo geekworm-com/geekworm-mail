@@ -9,8 +9,9 @@ const presets = require('../src/providers.json').map(([label, imap, smtp, port, 
 fs.writeFileSync('build/providers.json', JSON.stringify(presets))
 fs.writeFileSync('build/template.json', JSON.stringify({accounts: presets.slice(0,2).map(({imap,smtp}, i) =>
   ({email:'', password:'', default:i===0, imap, smtp}))}, null, 2) + '\n')
+fs.writeFileSync('build\\Version.cs', '[assembly: System.Reflection.AssemblyVersion("' + version + '")]')
 execFileSync(csc, ['/nologo', '/resource:build/template.json,template', '/resource:packaging/runtime.cjs,probe', '/reference:System.Web.Extensions.dll', '/codepage:65001', '/target:winexe', '/platform:x64',
-  '/out:build\\install.exe', 'packaging\\Install.cs'], { stdio: 'inherit' })
+  '/out:build\\install.exe', 'packaging\\Install.cs', 'build\\Version.cs'], { stdio: 'inherit' })
 fs.writeFileSync('build/installer.json', JSON.stringify({
   exe: fs.readFileSync('build/install.exe', 'base64'),
   cmd: fs.readFileSync('packaging/geekworm-mail.cmd', 'base64'),
@@ -26,12 +27,12 @@ const options = {
   outfile: 'build/geekworm-mail.cjs',
   bundle: true,
   platform: 'node',
-  target: 'node24',
+  target: 'node22.23.4',
   banner: { js: fs.readFileSync('packaging/runtime.cjs','utf8') + `
 {
   const runtime = inspectMailRuntime()
   if (runtime.code !== 'OK') {
-    console.error(runtime.code + ': Geekworm Mail requires Windows x64 Node.js 24+ with SQLite and FTS5. See INSTALL.md or https://nodejs.org/en/download')
+    console.error(runtime.code + ': Geekworm Mail requires Windows x64 Node.js 22.23.4+ with SQLite and FTS5. See INSTALL.md or https://nodejs.org/en/download')
     process.exit(1)
   }
 }

@@ -83,6 +83,7 @@ export async function features({ root, exe, prefix, env, Store, saveSecret, cli,
     const put = (uid, extra = {}) =>
       s.ingest(email, { ...m, uid, messageId: '<case' + uid + '@example.invalid>', ...extra })
     const ref = put(1, {
+      headers:m.headers+'\r\nImportance: High\r\nX-Priority: 5',
       attachments: [{ part: '2', name: '../../bad?.png', cid: 'image', mime: 'image/png', size: 8 }],
     })
     const second = put(2, {
@@ -96,7 +97,7 @@ export async function features({ root, exe, prefix, env, Store, saveSecret, cli,
       from: 'team@example.invalid',
       references: '<case1@example.invalid> <case2@example.invalid> <missing@example.invalid>',
     })
-    put(4)
+    put(4,{headers:'Priority: non-urgent'})
     const query = await cli(
       'search',
       'X1202',
@@ -117,10 +118,17 @@ export async function features({ root, exe, prefix, env, Store, saveSecret, cli,
     )
     assert.equal(query.data.total, 1)
     assert.equal(query.data.items[0].ref, ref)
+    assert.equal(query.data.items[0].priority,'high')
+    assert.equal(query.data.items[0].preview, m.body)
+    assert.ok(!('summary' in query.data.items[0]))
+    assert.equal((await call('get',{ref})).data.priority,'high')
+    assert.equal((await call('get',{ref:second})).data.priority,null)
+    assert.equal((await call('search',{folder:'Cases'})).data.items[0].priority,'low')
     assert.equal((await cli('search', '新信', '--field', 'subject')).data.total, 0)
     assert.equal((await cli('search', 'TB-20719', '--field', 'subject')).data.total, 4)
     const first = (await cli('search', '新信', '--folder', 'Cases', '--limit', '2')).data
-    put(5)
+    const fifth = put(5, { headers: 'X-MSMail-Priority: Normal' })
+    assert.equal((await call('get', { ref: fifth })).data.priority, 'normal')
     const more = (
       await call('search', { query: '新信', folder: 'Cases', limit: 2, cursor: first.nextCursor })
     ).data
@@ -142,9 +150,14 @@ export async function features({ root, exe, prefix, env, Store, saveSecret, cli,
       [ref, third, second],
     )
     assert.equal(thread.data.unresolved[0].reason, 'missing')
-    const duplicate = put(6, { messageId: '<case1@example.invalid>', body: 'unrelated' })
+    assert.equal(thread.data.items[0].priority,'high')
+    assert.equal(thread.data.items[0].preview, m.body)
+    const previewPrefix = '文'.repeat(239) + '📧'
+    const duplicate = put(6, { messageId: '<case1@example.invalid>', body: previewPrefix + 'unrelated' })
     const isolated = await cli('thread', duplicate)
     assert.equal(isolated.data.total, 1)
+    assert.equal(isolated.data.items[0].preview, previewPrefix)
+    assert.equal((await call('search', { query: 'unrelated' })).data.items[0].preview, previewPrefix)
     assert.equal(isolated.data.unresolved[0].reason, 'ambiguous')
     console.log('PASS P3 filters, cursor snapshot, batch read, quoted text, missing and ambiguous links')
 
@@ -203,6 +216,11 @@ export async function features({ root, exe, prefix, env, Store, saveSecret, cli,
     assert.deepEqual(p.to, ['buyer@example.invalid'])
     assert.deepEqual(p.cc, ['team@example.invalid'])
     assert(p.html.includes('<strong>'))
+    assert.equal(p.quote,true)
+    assert.match(p.html,/<blockquote.*<p>Test<\/p>/s)
+    assert.equal((await cli('send','--json',json,'--no-quote')).data.quote,false)
+    assert.match(fallback.data.text,/> 新信 QRS/)
+    assert.equal(fallback.data.html,undefined)
     assert.equal(p.inReplyTo, '<case1@example.invalid>')
     assert.equal(deliveries.length, 0)
     const confirm = (id) => ({ mode: 'submit', confirmed: true, previewId: id })
@@ -219,6 +237,9 @@ export async function features({ root, exe, prefix, env, Store, saveSecret, cli,
     )
     assert.equal(deliveries.length, 1)
     const parsed = await simpleParser(deliveries[0])
+    assert.match(deliveries[0],/multipart\/alternative/i)
+    assert.match(parsed.text,/> Test/)
+    assert.match(parsed.html,/<blockquote/)
     assert.equal(parsed.bcc, undefined)
     assert.equal(parsed.inReplyTo, p.inReplyTo)
     assert.equal(parsed.attachments.length, 2)
@@ -261,6 +282,40 @@ export async function features({ root, exe, prefix, env, Store, saveSecret, cli,
     assert.deepEqual(data.attachments.find((x) => x.filename === '中文 说明.pdf').content, bytes)
     assert.deepEqual(data.attachments.find((x) => x.cid === 'screen').content, png)
     console.log('PASS mock delivery PDF / PNG exact bytes, Chinese filenames and missing file refusal')
+    const quoteRef = put(11,{
+      headers:'From: Alice <robot@example.invalid>\r\nBcc: hidden@example.invalid\r\nX-Priority: 1 (Highest)',
+      html:'<div onclick="evil()">Question &amp; details</div><blockquote>history</blockquote><script>bad()</script><img src="cid:pic"><img src="cid:pic"><img src="https://remote.invalid/foo"><img src="cid:missing"><img src="cid:big">',
+      attachments:[{part:'2',mime:'image/png',name:'a.png',size:png.length,cid:'<pic>'},{part:'3',mime:'application/pdf',name:'private.pdf',size:10},{part:'4',mime:'image/png',name:'big.png',size:9000000,cid:'big'}]
+    })
+    assert.equal((await call('get',{ref:quoteRef})).data.priority,'high')
+    const {createHash}=await import('node:crypto')
+    const hash=createHash('sha256').update(png).digest('hex')
+    const cacheFile=join(env.LOCALAPPDATA,'Geekworm','Mail','attachments',hash)
+    writeFileSync(cacheFile,png)
+    s.db.prepare("update attachments set sha256=? where message_row=(select id from messages where record_id=?) and part='2'").run(hash,quoteRef.split('/')[2])
+    const reply={action:'reply',ref:quoteRef,format:'html',body:'<p>Answer</p><table><tr><td>Best regards,<br>Alex &amp; Team</td></tr></table>'}
+    const off=(await call('send',{...reply,quote:false})).data
+    assert.equal(off.html,reply.body)
+    assert.equal(off.attachments.length,0)
+    assert(off.inReplyTo)
+    const q=(await call('send',reply)).data
+    assert.equal(q.quotedImages,1)
+    assert.equal(q.omittedImages,3)
+    assert.equal(q.attachments.length,1)
+    assert.match(q.text,/Answer[\s\S]*Best regards,[\s\S]*Alex & Team[\s\S]*Alice <robot@example.invalid>/)
+    assert.doesNotMatch(q.html,/evil|<script|remote.invalid|hidden@example|private.pdf/)
+    assert.equal(q.html.split('history').length,2)
+    assert(q.warnings.includes('QUOTE_IMAGE_LIMIT'))
+    writeFileSync(cacheFile,'changed')
+    assert.equal((await call('send',confirm(q.previewId))).code,'PREVIEW_CHANGED')
+    writeFileSync(cacheFile,png)
+    assert.equal((await call('send',confirm(q.previewId))).data.delivery,'accepted')
+    const quoted = await simpleParser(deliveries.at(-1),{skipImageLinks:true})
+    assert.equal(quoted.attachments.length,1)
+    assert.deepEqual(quoted.attachments[0].content,png)
+    assert(quoted.html.includes('cid:'+quoted.attachments[0].cid))
+    assert.match(quoted.text,/Alex & Team/)
+    console.log('PASS sender priority, quote controls, sanitized HTML, dual MIME, quoted CID and preview binding')
     finalReply = '451 4.3.0 unavailable'
     const refused = (await sendTo(['good@example.invalid'])).data
     assert.equal(refused.delivery, 'rejected')
@@ -273,7 +328,7 @@ export async function features({ root, exe, prefix, env, Store, saveSecret, cli,
     assert.equal(unknown.delivery, 'unknown')
     assert.equal(unknown.smtpCode, undefined)
     assert.equal((await submit(last.previewId)).data.replayed, true)
-    assert.equal(deliveries.length, 5)
+    assert.equal(deliveries.length, 6)
     console.log(
       'PASS P5 TLS SMTP, preview binding, dual submission, partial rejection, refusal, unknown and no retry',
     )

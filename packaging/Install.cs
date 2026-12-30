@@ -30,6 +30,7 @@ internal static class Install
         return updated;
     }
 
+    static readonly string Title = "Geekworm Mail " + typeof(Install).Assembly.GetName().Version.ToString(3);
     const string Download = "https://nodejs.org/en/download";
     internal class RuntimeInfo {
         public string code {get;set;}
@@ -39,8 +40,9 @@ internal static class Install
             switch(code) {
                 case "OK": return "Node.js " + node.version + " x64 · SQLite / FTS5 正常";
                 case "NODE_ARCH": return "需要 Windows x64 版本的 Node.js。";
-                case "NODE_VERSION": return "Node.js 版本过低，最低要求为 24。";
+                case "NODE_VERSION": return "Node.js 版本过低，最低要求为 22.23.4。";
                 case "NODE_NOT_FOUND": return "找不到 Node.js。";
+                case "SQLITE_FEATURES": return "SQLite 缺少事务状态、自定义函数或锁等待支持。";
                 case "SQLITE_MISSING": return "无法使用 Node.js 内置 SQLite。";
                 case "FTS5_MISSING": return "SQLite 不支持 FTS5 全文索引。";
                 default: return "无法运行 node.exe，请检查文件、权限和安装路径。";
@@ -53,6 +55,7 @@ internal static class Install
         public string version {get;set;}
         public string architecture {get;set;}
         public bool sqlite {get;set;}
+        public string sqliteVersion {get;set;}
         public bool fts5 {get;set;}
     }
     static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
@@ -64,6 +67,21 @@ internal static class Install
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         yield return Path.Combine(local,"Programs","nodejs");
         yield return Path.Combine(local,"nodejs");
+        foreach (var dir in WorkBuddyLocations(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)))
+            yield return dir;
+    }
+    internal static IEnumerable<string> WorkBuddyLocations(string home) {
+        if (String.IsNullOrEmpty(home)) yield break;
+        string root = Path.Combine(home, @".workbuddy\binaries\node");
+        yield return root;
+        string[] dirs;
+        try { dirs = Directory.GetDirectories(Path.Combine(root, "versions")); }
+        catch (IOException) { yield break; }
+        catch (UnauthorizedAccessException) { yield break; }
+        foreach (var dir in dirs.OrderByDescending(path => {
+            Version v;
+            return Version.TryParse(Path.GetFileName(path).TrimStart('v').Split('-')[0], out v) ? v : new Version();
+        })) yield return dir;
     }
     internal static RuntimeInfo Detect(IEnumerable<string> dirs) {
         RuntimeInfo first = null;
@@ -77,7 +95,7 @@ internal static class Install
                 if((meta.ProductName??"").StartsWith("Node.js",StringComparison.OrdinalIgnoreCase)) {
                     result.node.installed=true;
                     result.node.version=meta.FileVersion;
-                    if(meta.FileMajorPart<24) result.code="NODE_VERSION";
+                    if(new Version(meta.FileMajorPart,meta.FileMinorPart,meta.FileBuildPart) < new Version(22,23,4)) result.code="NODE_VERSION";
                     else {
                         using(var resource = new StreamReader(typeof(Install).Assembly.GetManifestResourceStream("probe"))) {
                             string js=resource.ReadToEnd()+"\nprocess.stdout.write(JSON.stringify(inspectMailRuntime()))";
@@ -107,13 +125,13 @@ internal static class Install
         return first??new RuntimeInfo{code="NODE_NOT_FOUND",node=new NodeInfo()};
     }
     internal static Form Guide(RuntimeInfo result) {
-        var form=new Form {Text="Geekworm Mail · Node.js 安装指引", StartPosition=FormStartPosition.CenterScreen,
+        var form=new Form {Text=Title + " · Node.js 安装指引", StartPosition=FormStartPosition.CenterScreen,
             FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, AutoScaleMode=AutoScaleMode.Font,
             ClientSize=new System.Drawing.Size(540,240)};
         form.Controls.Add(new Label {Left=18,Top=16,Width=505,Height=76,
-            Text=result.message+" "+result.node.version+"\n"+result.node.path});
+            UseMnemonic=false, Text=result.message+(result.node.installed?"\n检测到 Node.js "+result.node.version:"")+"\n"+result.node.path});
         form.Controls.Add(new Label {Left=18,Top=94,Width=505,Height=85,
-            Text="请下载 Node.js LTS 的 Windows x64 安装程序（24 或更高版本）。\n保留 Add to PATH 选项，安装完成后点击“重新检测”。\n程序需要内置 SQLite 和 FTS5，无需另装数据库。"});
+            Text="请下载 Node.js LTS 的 Windows x64 安装程序（22.23.4 或更高版本）。\n保留 Add to PATH 选项，安装完成后点击“重新检测”。\n程序需要内置 SQLite 和 FTS5，无需另装数据库。"});
         var download=new Button{Text="前往官网下载",Left=18,Top=186,Width=118,Height=32};
         download.Click+=delegate { Process.Start(new ProcessStartInfo(Download){UseShellExecute=true}); };
         var guide=new Button{Text="查看安装指南",Left=144,Top=186,Width=118,Height=32};
@@ -129,36 +147,86 @@ internal static class Install
         form.AcceptButton=retry;
         return form;
     }
-    static string SuggestedFolder()
+    internal static string SuggestedFolder()
     {
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             @"Programs\Geekworm\Mail");
     }
 
-    internal static Form InstallerWindow(string source)
+    internal static Form InstallerWindow(string source, NodeInfo node, Dictionary<string,string> clients)
     {
         string suggested = SuggestedFolder();
         var form = new Form {
-            Text = "安装 Geekworm Mail",
+            Text = "安装 " + Title, Font = new System.Drawing.Font("Microsoft YaHei UI", 9F),
             StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog,
-            MaximizeBox = false, MinimizeBox = false, AutoScaleMode = AutoScaleMode.Font,
-            AutoScaleDimensions = new System.Drawing.SizeF(6, 12),
-            ClientSize = new System.Drawing.Size(520, 255)
+            MaximizeBox = false, MinimizeBox = false, AutoScaleMode = AutoScaleMode.Dpi,
+            AutoScaleDimensions = new System.Drawing.SizeF(96,96),
+            BackColor = System.Drawing.Color.White, ClientSize = new System.Drawing.Size(536, 514)
         };
-        var target = new TextBox { Name = "target", Left = 20, Top = 100, Width = 398, Text = suggested };
-        var browse = new Button { Text = "浏览…", Left = 425, Top = 98, Width = 75 };
-        var reset = new Button { Text = "建议目录", Left = 20, Top = 131, Width = 90 };
-        var current = new Button { Text = "使用当前目录", Left = 118, Top = 131, Width = 110 };
-        var install = new Button { Text = "确认安装", Left = 308, Top = 211, Width = 92, Height = 28, DialogResult = DialogResult.OK };
-        var cancel = new Button { Text = "取消", Left = 408, Top = 211, Width = 92, Height = 28, DialogResult = DialogResult.Cancel };
+        var heading = new System.Drawing.Font(form.Font,System.Drawing.FontStyle.Bold);
+        var green = System.Drawing.Color.FromArgb(16,112,66);
+        var tip = new ToolTip { AutoPopDelay=15000 };
+        form.Disposed += delegate { tip.Dispose(); heading.Dispose(); };
+        var origin = node.path.IndexOf(@"\.workbuddy\binaries\node\",StringComparison.OrdinalIgnoreCase)>=0 ? "WorkBuddy" : "系统";
+        var nodeLine = new Label {Text="✓  Node.js "+node.version+" x64（"+origin+"）", ForeColor=green, Left=32, Top=46, AutoSize=true};
+        tip.SetToolTip(nodeLine,node.path);
+        var target = new TextBox {Name="target",Left=22,Top=172,Width=397,Text=suggested};
+        var browse = new Button {Text="浏览…",Left=428,Top=169,Width=86,Height=29};
+        var reset = new Button {Text="建议目录",Left=22,Top=205,Width=98,Height=30};
+        var current = new Button {Text="使用当前目录",Left=130,Top=205,Width=124,Height=30};
+        tip.SetToolTip(current,source);
+        var codex = new CheckBox {Name="codex",Left=26,Top=282,AutoSize=true};
+        var buddy = new CheckBox {Name="workbuddy",Left=264,Top=282,AutoSize=true};
+        var codexState = new Label {Name="codexState",Left=codex.Left,Top=codex.Top,AutoSize=true};
+        var buddyState = new Label {Name="workbuddyState",Left=buddy.Left,Top=buddy.Top,AutoSize=true};
+        var settings = new CheckBox {Name="settings",Text="安装完成后打开邮箱设置",Left=26,Top=336,AutoSize=true,Checked=true};
+        var note = new Label {Left=22,Name="note",Top=375,Width=494,Height=76};
+        var install = new Button {Text="确认安装",Left=300,Top=461,Width=110,Height=34,DialogResult=DialogResult.OK};
+        var cancel = new Button {Text="取消",Left=422,Top=461,Width=92,Height=34,DialogResult=DialogResult.Cancel};
         form.Controls.AddRange(new Control[] {
-            new Label { Text = "当前解压目录", Left = 20, Top = 16, AutoSize = true },
-            new TextBox { Left = 20, Top = 36, Width = 480, ReadOnly = true, Text = source, TabStop = false },
-            new Label { Text = "安装到（默认使用建议目录）", Left = 20, Top = 79, AutoSize = true },
-            target, browse, reset, current,
-            new Label { Text = "将更新程序文件并把安装目录加入用户 PATH。已有 config.json 会保留。",
-                Left = 20, Top = 171, Width = 480, Height = 36 }, install, cancel
+            new Label { Text="运行环境",Left=22,Top=16,Font=heading,AutoSize=true },
+            nodeLine,
+            new Label { Text="✓  SQLite "+node.sqliteVersion,Left=32,Top=72,AutoSize=true,ForeColor=green },
+            new Label { Text="✓  FTS5 全文检索",Left=32,Top=98,AutoSize=true,ForeColor=green },
+            new Label { Text="安装目录",Left=22,Top=141,Font=heading,AutoSize=true },
+            target,browse,reset,current,
+            new Label { Text="MCP 注册（可选）",Left=22,Top=252,Font=heading,AutoSize=true },
+            codex,buddy,codexState,buddyState,settings,note,install,cancel
         });
+        EventHandler refresh = delegate {
+            string dest=target.Text.Trim().TrimEnd('\\');
+            foreach (var box in new[]{codex,buddy}) {
+                string value;
+                if (!clients.TryGetValue(box.Name,out value)) value="unavailable";
+                bool registered=String.Equals(dest,value,StringComparison.OrdinalIgnoreCase) && Path.IsPathRooted(value);
+                var state=box==codex?codexState:buddyState;
+                box.Text=box==codex?"Codex":"WorkBuddy";
+                box.Visible=box.Enabled=value=="absent";
+                state.Visible=!box.Enabled;
+                state.ForeColor=registered?green:System.Drawing.Color.SaddleBrown;
+                state.Text=registered?"✓  "+box.Text+" 已注册":box.Text+
+                    (value=="unavailable"?"（请检查配置）":"（已注册到其他目录）");
+            }
+            string action="安装", hint="";
+            if (dest.Length>2 && dest[1]==':' && dest[2]=='\\' && dest.IndexOfAny(Path.GetInvalidPathChars())<0 &&
+                File.Exists(Path.Combine(dest,"geekworm-mail.cjs"))) {
+                action="升级";
+                try {
+                    var old=System.Reflection.AssemblyName.GetAssemblyName(Path.Combine(dest,"install.exe")).Version;
+                    var next=typeof(Install).Assembly.GetName().Version;
+                    if (old.Major!=0 || old.Minor!=0) {
+                        hint="当前版本 "+old.ToString(3);
+                        if (old==next) action="重新安装";
+                        if (old>next) { action="降级"; hint+="    目标版本较低，请确认是否降级。"; }
+                    }
+                } catch(Exception) { /* Unversioned installer. */ }
+            }
+            form.Text=action+" "+Title;
+            install.Text=action=="重新安装"?action:"确认"+action;
+            note.Text=(hint.Length==0?"":hint+"\n")+"保留已有邮箱配置、密码和邮件数据。\n安装目录将加入用户 PATH。未勾选的客户端配置保持不变。";
+        };
+        target.TextChanged+=refresh;
+        refresh(null,EventArgs.Empty);
         reset.Click += delegate { target.Text = suggested; };
         current.Click += delegate { target.Text = source; };
         browse.Click += delegate {
@@ -168,7 +236,7 @@ internal static class Install
         };
         form.CancelButton = cancel;
         form.AcceptButton = install;
-        form.ActiveControl = target;
+        form.ActiveControl = install;
         return form;
     }
 
@@ -282,6 +350,44 @@ internal static class Install
         if(remove && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
     }
 
+    static ProcessStartInfo StartNode(string node,string folder,string args) {
+        return new ProcessStartInfo(node, "\""+Path.Combine(folder,"geekworm-mail.cjs")+"\" "+args) {
+            WorkingDirectory=folder, UseShellExecute=false, CreateNoWindow=true
+        };
+    }
+
+    internal static Dictionary<string,string> ClientInfo(string node, string source) {
+        var info=StartNode(node,source,"--installer-clients");
+        info.RedirectStandardOutput=true;
+        info.StandardOutputEncoding=System.Text.Encoding.UTF8;
+        try {
+            using (var child=Process.Start(info)) {
+                var output=child.StandardOutput.ReadToEndAsync();
+                if (!child.WaitForExit(8000)) child.Kill();
+                else if(child.ExitCode==0 && output.Wait(1000))
+                    return Json.Deserialize<Dictionary<string,string>>(output.Result);
+            }
+        } catch(Exception) { /* Registration is optional. */ }
+        return new Dictionary<string,string>();
+    }
+
+    // Stable stdio entry point for versioned WorkBuddy installations.
+    static int LaunchMcp(string folder) {
+        var runtime=Detect(Locations());
+        if(runtime.code!="OK") { Console.Error.WriteLine(runtime.message); return 1; }
+        var info=StartNode(runtime.node.path,folder,"mcp");
+        // Redirect only diagnostics so the server inherits the client's stdin/stdout pipes directly.
+        info.RedirectStandardError=true;
+        using(var child=Process.Start(info)) {
+            child.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e) {
+                if(e.Data!=null) Console.Error.WriteLine(e.Data);
+            };
+            child.BeginErrorReadLine();
+            child.WaitForExit();
+            return child.ExitCode;
+        }
+    }
+
     static void Register(string folder, string node, string client)
     {
         string app = Path.Combine(folder, "geekworm-mail.cjs");
@@ -319,6 +425,10 @@ internal static class Install
 
     internal static int Run(string[] args, string baseDir, Action<object, string, RegistryValueKind> writePath, string menuRoot)
     {
+        if (args.Length==1 && args[0]=="--mcp") {
+            try { return LaunchMcp(baseDir); }
+            catch(Exception) { Console.Error.WriteLine("MCP_START_FAILED"); return 1; }
+        }
         bool silent = args.Length > 0 && args[0] == "--silent";
         string destination = null, client = null;
         if (silent) {
@@ -344,7 +454,10 @@ internal static class Install
             if (!silent && args.Length != 0 && (folder.Length <= 2 || folder.StartsWith(@"\\") || folder.IndexOfAny(new[] {';', '%'}) >= 0))
                 throw new InvalidOperationException("请使用不含 ; 或 % 的本机专用目录。");
             string source=folder;
-            string node=null, runtime="";
+            string node=null;
+            NodeInfo runtime=null;
+            var registrations=new List<string>();
+            bool settings=false;
             if(!status && !remove){
                 if(args.Length==0) Application.EnableVisualStyles();
                 for(;;){
@@ -358,15 +471,20 @@ internal static class Install
                         }
                         return detected.status=="ok"?0:1;
                     }
-                    if(detected.status=="ok"){node=detected.node.path;runtime=detected.message+"\n";break;}
+                    if(detected.status=="ok"){node=detected.node.path;runtime=detected.node;break;}
                     if(silent) throw new InvalidOperationException(detected.code+" "+detected.message+" "+Download);
                     using(var guide=Guide(detected)) if(guide.ShowDialog()!=DialogResult.Retry) return 1;
                 }
             }
             if(args.Length==0){
-                using(var window=InstallerWindow(source)){
+                using(var window=InstallerWindow(source,runtime,ClientInfo(node,source))){
                     if(window.ShowDialog()!=DialogResult.OK) return 0;
                     folder=Destination(window.Controls["target"].Text.Trim());
+                    foreach(var c in new[]{"codex","workbuddy"}) {
+                        var box=(CheckBox)window.Controls[c];
+                        if(box.Enabled && box.Checked) registrations.Add(c);
+                    }
+                    settings=((CheckBox)window.Controls["settings"]).Checked;
                 }
             }
             if (silent) folder = Destination(destination ?? SuggestedFolder());
@@ -400,20 +518,28 @@ internal static class Install
             if (remove) return 0;
             if (silent) {
                 Console.WriteLine("Installed: " + folder);
-                if (client == null) return 0;
-                try { Register(folder, node, client); }
-                catch (Exception ex) {
-                    Console.Error.WriteLine("Registration failed: " + client + ". " + ex.Message);
-                    return 3;
-                }
-                Console.WriteLine("Registered: " + client);
-                return 0;
+                if (client!=null) registrations.Add(client);
             }
-            MessageBox.Show("安装完成\n" + folder + "\n" + runtime +
-                (changed ? "已加入用户 PATH" : "用户 PATH 已包含此目录") +
-                "\n请双击 " + "geekworm-mail.cmd" +
-                " 配置邮箱。\n重新打开命令提示符后可运行 geekworm-mail --status。", "Geekworm Mail");
-            return 0;
+            var failed=new List<string>();
+            foreach(string c in registrations) {
+                try {
+                    Register(folder,node,c);
+                    if(silent) Console.WriteLine("Registered: " + c);
+                } catch(Exception ex) {
+                    failed.Add(c);
+                    if(silent) Console.Error.WriteLine("Registration failed: " + c + ". " + ex.Message);
+                }
+            }
+            if(!silent) {
+                string message="安装完成\n"+folder+"\n请重新打开 AI 客户端以使用新版本。";
+                if(failed.Count>0) message+="\n注册未完成："+String.Join(", ",failed)+"。请运行 geekworm-mail --status 检查。";
+                MessageBox.Show(message,Title);
+                if(settings) {
+                    try { Process.Start(StartNode(node,folder,"--settings")).Dispose(); }
+                    catch(Exception) { MessageBox.Show("请在安装目录双击 geekworm-mail.cmd 打开邮箱设置。",Title); }
+                }
+            }
+            return failed.Count==0?0:3;
         }
         catch (Exception ex)
         {

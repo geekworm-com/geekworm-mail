@@ -9,8 +9,8 @@ const setupTest = mkdtempSync(resolve('build/runs/安装测试 '))
 const harness = join(setupTest, 'installer-test.exe')
 execFileSync(join(process.env.SystemRoot, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'),
   ['/nologo', '/codepage:65001', '/platform:x64', '/resource:build/template.json,template','/resource:packaging/runtime.cjs,probe','/reference:System.Web.Extensions.dll','/main:InstallerTests', '/out:' + harness,
-    resolve('packaging/Install.cs'), resolve('tests/Installer.cs')], { stdio: 'inherit' })
-execFileSync(harness, [setupTest], { stdio: 'inherit', windowsHide: true })
+    resolve('packaging/Install.cs'), resolve('build/Version.cs'), resolve('tests/Installer.cs')], { stdio: 'inherit' })
+execFileSync(harness, [setupTest], { stdio: 'inherit', windowsHide: true, env: { ...process.env, TEST_NODE: process.execPath, TEST_VERSION: JSON.parse(readFileSync('package.json')).version } })
 {
   const home = mkdtempSync(resolve('build/runs/注册 测试 '))
   const dir = join(home, 'Mail App')
@@ -34,7 +34,12 @@ execFileSync(harness, [setupTest], { stdio: 'inherit', windowsHide: true })
   assert.match(plain('--version'), /^Geekworm Mail v\d+\.\d+\.\d+\s*$/)
   assert.match(plain('--help'), /邮件操作[\s\S]+MCP 管理/)
   assert.match(plain('search','--help'), /--latest/)
-  assert.match(plain('--status'), /用户 PATH/)
+  assert.match(plain('--status'), /用户 PATH[\s\S]+当前进程 PATH/)
+  const keyPath=Object.keys(env).find(k=>k.toUpperCase()==='PATH')
+  const originalPath=env[keyPath]
+  env[keyPath]=dir+';'+originalPath
+  assert.match(plain('--status'), /用户 PATH +未加入\s+当前进程 PATH +已加入/)
+  env[keyPath]=originalPath
   assert.match(plain('--uninstall','--help'), /--confirmed/)
   const installer = join(dir, 'install.exe')
   for (const args of [['--register', 'codex'], ['--silent', '--dir'], ['--silent', '--register', 'other'],
@@ -75,6 +80,37 @@ execFileSync(harness, [setupTest], { stdio: 'inherit', windowsHide: true })
   assert.equal(readFileSync(created.backup,'utf8'),readFileSync(created.file,'utf8'))
   assert.equal(JSON.parse(readFileSync(created.file,'utf8')).accounts.length,2)
   failure(/尚未配置邮箱.*NO_ACCOUNTS/, '--check')
+  // Launch through the same stable command after moving the versioned runtime.
+  const runtimeDir=join(wb,'binaries','node','versions','22.23.4-6')
+  mkdirSync(runtimeDir,{recursive:true})
+  const runtime=join(runtimeDir,'node.exe')
+  copyFileSync(process.execPath,runtime)
+  const stable=JSON.parse(execFileSync(runtime,[target,'--mcp-config'],{env,windowsHide:true})).mcpServers.geekworm_mail
+  assert.deepEqual(stable,{command:installer,args:['--mcp']})
+  const {renameSync}=await import('node:fs')
+  // Windows can briefly retain the executable handle after the probe exits.
+  for(let attempt=0;;attempt++){
+    try { renameSync(runtimeDir,runtimeDir+'-updated'); break }
+    catch(error){
+      if(attempt>=20 || !['EPERM','EBUSY'].includes(error.code)) throw error
+      await delay(100)
+    }
+  }
+  const {Client}=await import('@modelcontextprotocol/sdk/client/index.js')
+  const {StdioClientTransport}=await import('@modelcontextprotocol/sdk/client/stdio.js')
+  const probe=new Client({name:'test',version:'1'})
+  const transport=new StdioClientTransport({...stable,env:{...env,PATH:runtimeDir+'-updated;'+env.PATH}})
+  const savedTemplate=readFileSync(created.file)
+  writeFileSync(created.file,JSON.stringify({accounts:[{...JSON.parse(savedTemplate).accounts[0],email:'test@example.invalid'}]}))
+  let pid
+  try {
+    await probe.connect(transport,{timeout:10000})
+    pid=transport.pid
+    assert.equal((await probe.listTools()).tools.length,9)
+  } finally {await probe.close()}
+  writeFileSync(created.file,savedTemplate)
+  assert.throws(()=>process.kill(pid,0))
+  console.log('PASS WorkBuddy version path change and MCP stdio')
   const cfg = join(codex, 'config.toml'), json = join(wb, 'mcp.json')
   const read = path => readFileSync(path, 'utf8')
   const destination = dir + ' target'
@@ -94,10 +130,12 @@ execFileSync(harness, [setupTest], { stdio: 'inherit', windowsHide: true })
     assert(!result.stdout.includes('private-placeholder'))
     if (name === 'codex') assert(!existsSync(json))
   }
-  assert(read(cfg).includes(JSON.stringify(join(destination,file))))
+  const dynamic = /[\\/]\.workbuddy[\\/]binaries[\\/]node[\\/]/i.test(process.execPath)
+  const expected = folder => dynamic ? {command:join(folder,'install.exe'),args:['--mcp']} :
+    {command:process.execPath,args:[join(folder,file),'mcp']}
+  assert(read(cfg).includes(JSON.stringify(dynamic ? join(destination,'install.exe') : join(destination,file))))
   const entry = JSON.parse(read(json)).mcpServers.geekworm_mail
-  assert.deepEqual(entry.args, [join(destination,file), 'mcp'])
-  assert.equal(entry.command, process.execPath)
+  assert.deepEqual(entry,expected(destination))
   const previous = read(cfg)
   assert.equal(silent('--register','codex').status, 0)
   assert.equal(read(cfg),previous)
@@ -114,12 +152,14 @@ execFileSync(harness, [setupTest], { stdio: 'inherit', windowsHide: true })
   const check = run('--status')
   assert.deepEqual(check.paths, {codex:cfg,workbuddy:json})
   assert.equal(check.userPath, false)
+  assert.equal(check.processPath, false)
   for (const key of ['codex','workbuddy']) {
     assert.equal(run('--register',key).changed, true)
     assert.equal(run('--register',key).changed, false)
   }
   assert.deepEqual(run('--status').clients, {codex:'registered',workbuddy:'registered'})
-  assert.equal(JSON.parse(read(json)).mcpServers.geekworm_mail.command, process.execPath)
+  assert.deepEqual(JSON.parse(read(json)).mcpServers.geekworm_mail,expected(dir))
+  assert.deepEqual(JSON.parse(plain('--installer-clients')), {codex:dir,workbuddy:dir})
   writeFileSync(cfg,read(cfg)+"[projects.'example']\ntrust_level = 'trusted'\n")
   assert.equal(run('--unregister','codex').changed,true)
   assert.equal(run('--unregister','codex').changed,false)

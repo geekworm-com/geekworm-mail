@@ -11,7 +11,11 @@ import { MailError } from './model'
 const name = 'geekworm_mail'
 const program = __filename
 const folder = dirname(program)
-export const serverConfig = { command: process.execPath, args: [program, 'mcp'] }
+const launcher = join(folder, 'install.exe')
+const workBuddyNode = /[\\/]\.workbuddy[\\/]binaries[\\/]node[\\/]/i.test(process.execPath)
+export const serverConfig = workBuddyNode && existsSync(launcher)
+  ? { command: launcher, args: ['--mcp'] }
+  : { command: process.execPath, args: [program, 'mcp'] }
 const paths = {
   codex: join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'config.toml'),
   workbuddy: join(homedir(), '.workbuddy', 'mcp.json'),
@@ -55,8 +59,8 @@ function inspect(client: Client) {
     if (!object(servers)) throw new Error()
     const entry = servers[name]
     const match = object(entry) && typeof entry.command === 'string' && !('url' in entry) &&
-      entry.command.toLowerCase() === serverConfig.command.toLowerCase() &&
-      isDeepStrictEqual(entry.args, serverConfig.args)
+      ((entry.command.toLowerCase() === process.execPath.toLowerCase() && isDeepStrictEqual(entry.args, [program, 'mcp'])) ||
+       (entry.command.toLowerCase() === launcher.toLowerCase() && isDeepStrictEqual(entry.args, ['--mcp'])))
     const state = !Object.hasOwn(servers, name) ? 'absent' : !match ? 'conflict' :
       entry.enabled === false || entry.disabled === true ? 'disabled' : 'registered'
     return { client, path, original, text, doc, group, servers, state }
@@ -121,6 +125,25 @@ function pathTool(remove: boolean) {
 function status(client: Client) {
   try { return inspect(client).state } catch { return 'invalid' }
 }
+// Read only registration metadata without executing code in the selected destination.
+export function installerClients() {
+  return Object.fromEntries((['codex','workbuddy'] as const).map(client => {
+    try {
+      const {servers, state} = inspect(client)
+      const entry = servers[name]
+      if (state === 'absent') return [client, 'absent']
+      if (object(entry) && typeof entry.command === 'string' && !('url' in entry) &&
+          entry.enabled !== false && entry.disabled !== true && Array.isArray(entry.args)) {
+        if (basename(entry.command).toLowerCase() === 'install.exe' && isDeepStrictEqual(entry.args, ['--mcp']))
+          return [client, dirname(entry.command)]
+        if (entry.command.toLowerCase() === process.execPath.toLowerCase() && entry.args.length === 2 &&
+            entry.args[1] === 'mcp' && typeof entry.args[0] === 'string' && basename(entry.args[0]) === 'geekworm-mail.cjs')
+          return [client, dirname(entry.args[0])]
+      }
+    } catch { /* Leave inaccessible or conflicting entries alone. */ }
+    return [client, 'unavailable']
+  }))
+}
 function digest(path: string) {
   return createHash('sha256').update(readFileSync(path)).digest('base64')
 }
@@ -136,7 +159,9 @@ export async function clientCommand(op: string, args: string[], version: string)
   if (op === '--status' && !args.length) {
     let userPath
     try { userPath = pathTool(false) } catch { userPath = null }
-    return { version, program, userPath, clients, paths }
+    const processPath = (process.env.PATH ?? '').split(';').some(part =>
+      part.trim().replace(/^"|"$/g, '').replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase() === folder.toLowerCase())
+    return { version, program, userPath, processPath, clients, paths }
   }
   if (op !== '--uninstall' || (args.length && (args.length !== 1 || client !== '--confirmed')))
     throw new MailError('INVALID_INPUT')

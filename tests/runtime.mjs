@@ -3,7 +3,8 @@ import { runInNewContext } from 'node:vm'
 import assert from 'node:assert/strict'
 const source = readFileSync('packaging/runtime.cjs','utf8') + '\ninspectMailRuntime()'
 for (const [arch,node,code] of [
-  ['ia32','24.0.0','NODE_ARCH'], ['x64','22.0.0','NODE_VERSION'],
+  ['ia32','24.0.0','NODE_ARCH'], ['x64','22.0.0','NODE_VERSION'], ['x64','22.23.3','NODE_VERSION'],
+  ['x64','22.23.4','OK'], ['x64','22.24.0','OK'], ['x64','23.0.0','SQLITE_FEATURES'],
   ['x64','24.0.0','SQLITE_MISSING'], ['x64','24.0.0','FTS5_MISSING'], ['x64','24.0.0','OK'],
 ]) {
   const result = runInNewContext(source, {
@@ -12,7 +13,12 @@ for (const [arch,node,code] of [
       assert.equal(name,'node:sqlite')
       if (code==='SQLITE_MISSING') throw Error()
       return {DatabaseSync:class {
-        exec(sql) { assert.match(sql,/fts5/); if(code==='FTS5_MISSING') throw Error() }
+        prepare() { return {get:()=>({v:'3.53.4', timeout:5000})} }
+        function() {}
+        exec(sql) {
+          if (sql==='BEGIN' || sql==='ROLLBACK') { this.isTransaction=sql==='BEGIN' && code!=='SQLITE_FEATURES'; return }
+          assert.match(sql,/fts5.*trigram/); if(code==='FTS5_MISSING') throw Error()
+        }
         close() {}
       }}
     }

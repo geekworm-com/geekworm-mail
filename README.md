@@ -8,9 +8,9 @@
 
 **[下载 Geekworm Mail 0.9.0（Windows x64，ZIP）](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.9.0/Geekworm-Mail-0.9.0-win-x64.zip)**
 
-安装前请阅读包内的 `INSTALL.md`。
+上方链接指向已发布版本。下文介绍 0.10.3 构建，安装时请以下载包内的 `INSTALL.md` 为准。
 
-需要 .NET Framework 4.x 和本机 **Windows x64 Node.js 24 或更高版本**。无需另装 SQLite、npm 依赖或 PowerShell。解压后双击 `install.exe`，安装器会检查版本、架构、SQLite 和 FTS5。如果提示缺少兼容环境，请从 [Node.js 官网](https://nodejs.org/en/download) 安装 Windows x64 LTS 版本，保留 Add to PATH，再点击“重新检测”。
+需要 .NET Framework 4.x 和 **Windows x64 Node.js 22.23.4 或更高版本**。安装器先查找系统 Node.js，再检查 WorkBuddy 自带的版本。通过 SQLite 和 FTS5 检测即可使用，无需另装依赖。若未通过，请从 [Node.js 官网](https://nodejs.org/en/download) 安装 Windows x64 LTS，保留 Add to PATH，再点击“重新检测”。
 
 ## 核心特性
 
@@ -18,6 +18,10 @@
 - **会话追踪与副本识别**　按邮件引用串联当前账号可见的往来，提示缺失或有歧义的引用。原始 Message-ID 缺失或无效时，用 SHA-256 内容指纹识别可能相同的副本，指纹不用于推断回复关系。
 - **附件与回复**　下载附件、内嵌图片和原始 EML，直接附加本地文件。可保存服务器草稿，或预览并确认后通过 SMTP 发信。
 - **多账号共用一套安装**　同一 Windows 用户可在多个客户端间共用账号和缓存。无需单独部署数据库或后台服务。
+- **回复引用（0.10.0）**　回复、回复全部和回复草稿会在签名后引用所选来信，保留其中已有的历史内容。按需嵌入引用中的 CID 图片，不重发普通附件。用 `quote: false` 或 `send --json draft.json --no-quote` 可关闭正文引用，仍保留会话关联。
+- **双格式邮件**　HTML 和 Markdown 自动生成同一封邮件的 HTML 与纯文本版本，签名只需维护一份 HTML。纯文本邮件保持纯文本。
+- **正文预览（0.10.0）**　清单和会话的 `preview` 替代 `summary`，显示正文前 240 个字符。搜索仍覆盖全文。AI 客户端按需生成摘要，数据库只保存原文预览。
+- **发件人优先级**　搜索、阅读和会话结果提供 `priority`。可选 Skill 优先展示高优先级来信，未标注与普通优先级同组。详见[使用手册](packaging/USAGE.md#搜索阅读和会话)。
 
 ## 快速开始
 
@@ -31,7 +35,7 @@
 
 也可以在解压目录的 CMD 中运行 `start "" /wait ".\install.exe" --silent --register codex`。将 `codex` 换成 `workbuddy` 即可注册另一个客户端。详见 [AI 安装步骤和退出码](packaging/INSTALL.md#让-ai-安装)。
 
-**手动安装**　双击 `install.exe`，选择目录并确认，再按[客户端接入指南](packaging/INSTALL.md#接入-codex-或-workbuddy)注册。其他支持本地 stdio 的客户端可用 `geekworm-mail --mcp-config` 获取启动配置。
+**手动安装**　双击 `install.exe`，将鼠标停在 Node.js 一行可查看路径。选择安装目录，按需勾选 Codex、WorkBuddy 或两者。已有注册保持不变。确认后默认打开邮箱设置。其他本地 stdio 客户端可用 `geekworm-mail --mcp-config` 获取[启动配置](packaging/INSTALL.md#接入-codex-或-workbuddy)。
 
 ### 2. 用图形界面配置邮箱
 

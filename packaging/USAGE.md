@@ -56,6 +56,10 @@ $mail = '.\geekworm-mail.cmd'
 
 ## 搜索、阅读和会话
 
+`search`、`thread` 及对应 MCP 工具的条目从 0.10.0 起用 `preview` 替代 `summary`。它是同步时保存的纯文本正文前 240 个字符，短邮件返回全部，空正文返回空字符串。关键词仍搜索完整正文。需要概括时由 AI 客户端按需读取全文并生成摘要，摘要不写入数据库。
+
+`search`、`get`、`thread` 及对应 MCP 工具返回 `priority`。同步时在本地数据库记录该值，已有缓存首次打开时自动补齐，不必联网重收。按 Importance、Priority、X-Priority、X-MSMail-Priority 顺序取首个可识别值，返回 `high`、`normal`、`low` 或 `null`（未标注）。X-Priority 1–2 为高，3 为普通，4–5 为低。参见[邮件头映射](https://learn.microsoft.com/en-us/openspecs/exchange_server_protocols/ms-oxcmail/2bb19f1b-b35e-4966-b1cb-1afd044e83ab)。星标 `flagged` 和业务紧急程度独立。工具保留原有排序和分页，Skill 拉完各页后再按优先级整理新邮件清单。
+
 结果中的 ref 对应固定邮件副本，选择清单第几封时请使用该行的 ref。
 
 ```powershell
@@ -83,6 +87,12 @@ $mail = '.\geekworm-mail.cmd'
 mail_media 输入 ref 和字符串 part，从 get 的 attachments 中按名称或 cid 选择 part。eml 取原始邮件字节。省略 dir 时仅返回缓存路径。导出目录必须已存在且为绝对路径，同名文件会返回 FILE_EXISTS。普通附件按解码内容的 SHA-256 共享缓存。原件按副本分别保存。已删除且没有缓存的原件返回 ORIGINAL_UNAVAILABLE。
 
 ## 预览与发送
+
+- `reply`、`replyAll` 和对应草稿默认 `quote=true`。`body` 只填写新增正文和签名。程序从原账号的 `ref` 读取该封完整正文，保留其中已有的历史引用，不额外拼接整个会话。引用头包含 From、Date（本机时间）、To、可选 Cc 和 Subject，不加入密送字段。新增收件人也能看到历史内容，确认前请检查。
+- 关闭正文引用使用 `{"action":"reply","ref":"实际引用","body":"Thank you.","quote":false}` 或 `geekworm-mail send --json draft.json --no-quote`。仅在预览时设置，仍使用有效的原始会话标识。新建邮件不引用。
+- HTML 和 Markdown 在同一封邮件中提供 HTML 和纯文本正文。纯文本邮件用 `>` 标记引用，不嵌入原图片。预览中 `body` 为输入，`text` 和可选 `html` 为最终正文。签名由调用方提供一次。
+- HTML 引用保留常用段落、表格、链接和嵌套引用，去除脚本、原始样式、远程图片等。只为引用中的 CID 图片读取缓存或按需下载，支持 PNG、JPEG、GIF、WebP。最多处理 12 个不同 CID，传输部件上限 7 MiB，解码后每张最多 5 MiB，合计最多 10 MiB。普通附件不会自动附上。
+- 检查 `quote`、`quotedImages`、`omittedImages` 和 `warnings`。图片缺失、外链、类型不符或超限时以占位符代替，预览提示原因。`QUOTE_BODY_MISSING` 或 `QUOTE_TOO_DEEP` 时先核对原件，必要时明确选择不引用。确认后正文或图片变化会阻止提交，须重新预览。
 
 CLI 用 `send --json draft.json` 只预览。MCP 用 mail_send，默认 mode 为 preview。以下是 UTF-8 草稿示例，地址和路径需替换为本次实际选择的值。
 

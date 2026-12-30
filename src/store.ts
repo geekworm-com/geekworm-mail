@@ -6,6 +6,23 @@ import { join } from 'node:path'
 import { dataRoot } from './local'
 import { address, configuration, MailError, mailKey, message, Config } from './model'
 
+// Sender-declared importance, independent of IMAP flags and local triage.
+function priority(headers: string) {
+  const raw = headers.split(/\r?\n\r?\n/, 1)[0].replace(/\r?\n[ \t]+/g, ' ')
+  const standard = /^importance:[ \t]*(high|normal|low)[ \t]*\r?$/im.exec(raw)
+  if (standard) return standard[1].toLowerCase()
+  const p = /^priority:[ \t]*(urgent|normal|non-urgent)[ \t]*\r?$/im.exec(raw)?.[1].toLowerCase()
+  if (p) return p === 'urgent' ? 'high' : p === 'non-urgent' ? 'low' : 'normal'
+  const x = /^x-priority:[ \t]*([1-5])(?:[ \t]*\([^\r\n]*\))?[ \t]*\r?$/im.exec(raw)
+  if (x) return Number(x[1]) < 3 ? 'high' : x[1] === '3' ? 'normal' : 'low'
+  return /^x-msmail-priority:[ \t]*(high|normal|low)[ \t]*\r?$/im.exec(raw)?.[1].toLowerCase() ?? null
+}
+
+// Compatible with v1 writers after rollback. Only old writers leave the empty
+// sentinel. NULL means the message has no recognized priority.
+const addPriority = `ALTER TABLE messages ADD COLUMN priority TEXT DEFAULT '';
+CREATE INDEX pending_priority ON messages(id) WHERE priority='';`
+const addPreview = 'ALTER TABLE messages ADD COLUMN body_preview TEXT;'
 const createIndex = "CREATE VIRTUAL TABLE search_index USING fts5(subject,body,tokenize='trigram');"
 const schema = `
 CREATE TABLE accounts(
@@ -33,6 +50,8 @@ CREATE TABLE attachments(
   sha256 TEXT, cache_path TEXT, UNIQUE(message_row,part)
 ) STRICT;
 ${createIndex}
+${addPriority}
+${addPreview}
 PRAGMA user_version=1;`
 
 export type Account = {
@@ -73,10 +92,31 @@ export class Store {
         })
       if (version() !== 1) throw new MailError('INCOMPATIBLE_DATABASE')
       this.db.exec('PRAGMA journal_mode=WAL')
+      this.ensureListFields()
     } catch (e) {
       this.close()
       throw e
     }
+  }
+  private ensureListFields() {
+    const hasColumn = (name: string) =>
+      this.db.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name=?").get(name)
+    // Writers without both fields leave the indexed priority sentinel.
+    if (
+      hasColumn('body_preview') &&
+      !this.db.prepare("SELECT 1 FROM messages WHERE priority='' LIMIT 1").get()
+    )
+      return
+    this.write(() => {
+      if (!hasColumn('priority')) this.db.exec(addPriority)
+      const first = !hasColumn('body_preview')
+      if (first) this.db.exec(addPreview)
+      this.db.function('sender_priority', (raw) => priority(String(raw)))
+      this.db.exec(
+        'UPDATE messages SET priority=sender_priority(headers),body_preview=substr(body,1,240)' +
+          (first ? '' : " WHERE priority=''"),
+      )
+    })
   }
   close() {
     this.db.close()
@@ -179,6 +219,7 @@ export class Store {
         row.uid_validity,
       ...(raw ? { headers: row.headers, html: row.html } : {}),
       subject: row.subject,
+      priority: row.priority,
       from: row.from_addr,
       replyTo: row.reply_to,
       body: row.body,
@@ -214,7 +255,7 @@ export class Store {
         .prepare(
           `INSERT INTO messages(record_id,account_id,folder,uid_validity,uid,mail_key,
         message_id,in_reply_to,refs,from_addr,sender,to_addr,cc,reply_to,subject,sent_at,received_at,
-        body,html,headers,seen,flagged,synced_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        body,html,headers,priority,seen,flagged,synced_at,body_preview) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,substr(?,1,240))`,
         )
         .run(
           id,
@@ -237,9 +278,11 @@ export class Store {
           m.body,
           m.html,
           m.headers,
+          priority(m.headers),
           +m.seen,
           +m.flagged,
           now,
+          m.body,
         )
       this.db
         .prepare('INSERT INTO search_index(rowid,subject,body) VALUES(?,?,?)')

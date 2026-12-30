@@ -91,6 +91,19 @@ assert.equal(cli('--check','--account',b,'--json').data.address,b)
 assert.equal(cli('search', '--account', 'x@example.invalid').code, 'ACCOUNT_NOT_CONFIGURED')
 console.log('PASS A02 account selection, invalid configs, strict settings')
 const s = new Store()
+// Persisted names are a compatibility contract. Future additions are allowed.
+const stableColumns = {
+  accounts: 'id db_id address name active is_default settings sync_state list_state',
+  messages: 'id record_id account_id folder uid_validity uid mail_key message_id in_reply_to refs ' +
+    'from_addr sender to_addr cc reply_to subject sent_at received_at body html headers seen flagged ' +
+    'deleted_at synced_at priority body_preview',
+  attachments: 'id message_row part name size mime cid sha256 cache_path',
+}
+for (const [table, names] of Object.entries(stableColumns)) {
+  const columns = new Set(s.db.prepare('SELECT name FROM pragma_table_info(?)').all(table).map(r => r.name))
+  for (const name of names.split(' ')) assert.ok(columns.has(name), 'Missing column ' + table + '.' + name)
+}
+console.log('PASS stable table and column names')
 const ra = s.ingest(a, m)
 const rb = s.ingest(b, { ...m, uid: 801, seen: true })
 assert.notEqual(ra, rb)

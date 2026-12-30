@@ -1,6 +1,6 @@
 ---
 name: geekworm-mail
-description: 使用 Geekworm Mail 处理邮箱与客户往来。适用于拉取或查找邮件、按编号跟进、双语拟稿、附件、草稿、发送及邮箱整理，也适用于用户贴出的客户来信或截图。仅讨论软件开发、普通翻译、即时聊天或在线文档时不触发。
+description: 用 Geekworm Mail 查信、分类跟进、拟写双语回复及收发邮件，也可处理粘贴的客户来信或截图。
 ---
 
 # Geekworm Mail
@@ -11,8 +11,8 @@ description: 使用 Geekworm Mail 处理邮箱与客户往来。适用于拉取�
 
 先区分邮件、即时消息和在线文档。邮箱操作默认用 Geekworm Mail MCP；企业微信聊天、文档按需使用对应工具。用户明确指定其他工具时按要求处理，不同时用两套工具操作同一封邮件。
 
-- 拉信、查信、按编号继续、查同事回复、历史统计、移动和删除时读 [工作流程](references/workflow.md)。
-- 分析技术问题、拟稿、修改、签名、抄送、附件、保存和发信时读 [回复规则](references/reply-rules.md)。
+- 查信、跟进、统计和整理邮箱时读 [工作流程](references/workflow.md)。
+- 技术分析、拟稿、附件、保存和发信时读 [回复规则](references/reply-rules.md)。
 - 判断账号偏好、语言、同事、群组、签名或官方资料来源时，读本技能目录下的个人文件 `profile.md`（如有）。[配置示例](references/profile.example.md) 仅供初始化，不代表真实账号或授权。[签名示例](references/signature.example.html) 仅供用户复制填写。缺少个人配置时使用当前明确的信息，不猜姓名、签名或额外收件人。
 - 只有客户来信、截图或粘贴内容时，可直接整理。不要为了拟稿查询无关邮箱，不能凭截图假定已定位到可回复的原件。
 

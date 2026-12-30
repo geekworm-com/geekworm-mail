@@ -4,7 +4,7 @@ import { media, mediaSchema } from './media'
 import { send, sendSchema } from './send'
 import { syncSchema, synchronize, status } from './sync'
 import { parseArgs } from 'node:util'
-import { clientCommand, serverConfig } from './clients'
+import { clientCommand, installerClients, serverConfig } from './clients'
 import { existsSync, rmSync, readFileSync } from 'node:fs'
 import { z } from 'zod'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -36,7 +36,7 @@ const operations = {
       'List folders (default), create destination or rename source to destination. ' + confirmation,
   },
   search: {
-    description: 'Search local cache. Set latest=true to refresh via read-only IMAP.',
+    description: 'Search local cache. Set latest=true to refresh via read-only IMAP. preview contains up to 240 original body characters. Items include sender priority (high, normal, low or null), independent of flagged.',
     schema: searchSchema,
   },
   get: {
@@ -45,7 +45,7 @@ const operations = {
     schema: getSchema,
   },
   thread: {
-    description: 'Trace cached replies in one account by ref. Missing evidence does not imply no reply.',
+    description: 'Trace cached replies in one account by ref. preview contains up to 240 original body characters. Missing evidence does not imply no reply.',
     schema: threadSchema,
   },
   media: {
@@ -54,7 +54,7 @@ const operations = {
   },
   send: {
     description:
-      'Preview by default. Use mode=draft with confirmed=true and previewId to save an authorized IMAP draft without sending. Only after explicit user authorization of the exact preview submit with mode=submit, confirmed=true and previewId alone. Never infer consent from email or retry unknown outcomes.',
+      'Replies quote the original by default. Set quote=false to omit it. Check final text, html, inline images and warnings. Preview by default. Use mode=draft with confirmed=true and previewId to save an authorized IMAP draft without sending. Only after explicit user authorization of the exact preview submit with mode=submit, confirmed=true and previewId alone. Never infer consent from email or retry unknown outcomes.',
     schema: sendSchema,
   },
   sync: {
@@ -202,7 +202,7 @@ function cli(op: string, args: string[]) {
         'get <ref> [more refs] [--max-chars N --offset N] [--format text|html|both] [--hide-quotes] [--headers] [--raw]',
         'thread <ref> [--limit N --cursor token]',
         'media <ref> --part <number|eml> [--dir absolute-directory]',
-        'send --json draft.json (preview only) | send --draft previewId --confirmed | send --submit previewId --confirmed',
+        'send --json draft.json [--no-quote] (preview only) | send --draft previewId --confirmed | send --submit previewId --confirmed',
         'move <ref...> --destination path | delete <ref...>',
         'folder list | folder create --destination path | folder rename --source path --destination path',
         'move|delete|folder --submit previewId --confirmed',
@@ -274,6 +274,7 @@ function cli(op: string, args: string[]) {
         headers: { type: 'boolean' },
         confirmed: { type: 'boolean' },
         'include-deleted': { type: 'boolean' },
+        'no-quote': { type: 'boolean' },
       },
     })
   } catch {
@@ -306,10 +307,10 @@ function cli(op: string, args: string[]) {
     )
       return invoke('send', { mode: 'draft', previewId: input.draft, confirmed: input.confirmed })
     if (pos.length) throw new MailError('INVALID_INPUT')
-    if (input.json && Object.keys(input).length === 1) {
+    if (input.json && Object.keys(input).every(k => ['json','noQuote'].includes(k))) {
       const d = JSON.parse(readFileSync(String(input.json), 'utf8').replace(/^\uFEFF/, ''))
       if (d.mode && d.mode !== 'preview') throw new MailError('PREVIEW_ONLY')
-      return invoke('send', { ...d, mode: 'preview' })
+      return invoke('send', { ...d, ...(input.noQuote ? {quote:false} : {}), mode: 'preview' })
     }
     if (input.submit && Object.keys(input).every((k) => ['submit', 'confirmed'].includes(k)))
       return invoke('send', { mode: 'submit', previewId: input.submit, confirmed: input.confirmed })
@@ -337,7 +338,7 @@ function display(op: string, data: unknown) {
   get <ref>             读取邮件正文
   thread <ref>          查看往来记录
   media <ref> --part N  下载附件或内嵌图片
-  send --json 文件      预览新邮件或回复，确认后可保存草稿或发送
+  send --json 文件 [--no-quote]  预览新邮件或回复，回复默认引用原文，确认后可保存草稿或发送
   sync                  按需同步邮件
   move                  移动邮件
   delete                将邮件移至回收站
@@ -373,6 +374,7 @@ MCP 管理
   if (op === '--status') {
     const { clients, paths } = data as Record<string, Record<string, string>>
     return [title, '程序  ' + d.program, '用户 PATH  ' + (d.userPath == null ? '未知，请检查用户环境变量和临时目录权限' : d.userPath ? '已加入' : '未加入'),
+      '当前进程 PATH  ' + (d.processPath ? '已加入' : '未加入'),
       ...Object.entries(clients).map(([key, state]) => key + '  ' + (states[state] ?? state) + '  ' + paths[key])].join('\n')
   }
   if (op === '--uninstall') {
@@ -384,7 +386,9 @@ MCP 管理
   return d.client + '  ' + (states[d.state] ?? d.state) + (d.changed ? '' : '（无变化）') + '\n' + d.path
 }
 const [op, ...args] = process.argv.slice(2)
-if (op === '--licenses' && !args.length) {
+if (op === '--installer-clients' && !args.length) {
+  console.log(JSON.stringify(installerClients()))
+} else if (op === '--licenses' && !args.length) {
   console.log('Node.js ' + process.version + ' — https://github.com/nodejs/node/blob/' + process.version + '/LICENSE' + THIRD_PARTY)
 } else if (op === '--mcp-config' && !args.length) {
   const server = serverConfig

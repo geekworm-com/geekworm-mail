@@ -86,7 +86,7 @@ function relocate(
   const old = s.resolve(item.ref, a.address).row
   const record = randomUUID()
   const cols =
-    'mail_key,message_id,in_reply_to,refs,from_addr,sender,to_addr,cc,reply_to,subject,sent_at,received_at,body,html,headers,seen,flagged'
+    'mail_key,message_id,in_reply_to,refs,from_addr,sender,to_addr,cc,reply_to,subject,sent_at,received_at,body,html,headers,priority,body_preview,seen,flagged'
   const result = s.db
     .prepare(
       'INSERT INTO messages(record_id,account_id,folder,uid_validity,uid,synced_at,' +

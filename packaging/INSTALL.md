@@ -1,13 +1,13 @@
 # Geekworm Mail 快速安装
 
-适用于 Geekworm Mail 0.9.0，Windows x64，.NET Framework 4.x。完整解压 `install.exe`、`geekworm-mail.cmd`、`geekworm-mail.cjs` 和 `INSTALL.md` 到同一目录。无需运行 npm install，也无需 PowerShell。
+适用于 Geekworm Mail 0.10.3，Windows x64，.NET Framework 4.x。完整解压 `install.exe`、`geekworm-mail.cmd`、`geekworm-mail.cjs` 和 `INSTALL.md` 到同一目录。无需运行 npm install，也无需 PowerShell。
 
 ## 安装 Node.js
 
-1. 双击 `install.exe`。安装器在 PATH 和常见安装目录中查找 Windows x64 Node.js 24 或更高版本，并在内存中创建 SQLite 数据库和 FTS5 索引。已有合适版本时直接进入目录选择。
-2. 如提示环境不满足要求，打开 [Node.js 官方下载页](https://nodejs.org/en/download)，选择 24 或更高的 LTS、Windows、x64、安装程序（.msi）。安装时保留 Add to PATH。安装器不会自行下载或更改 Node.js。
+1. 双击 `install.exe`。窗口标题显示安装包版本。安装器先检查 PATH 和常见安装目录，再检查当前用户的 WorkBuddy 目录 `%USERPROFILE%\.workbuddy\binaries\node` 及其 `versions\<版本>` 子目录，查找 Windows x64 Node.js 22.23.4 或更高版本，并在内存中创建 SQLite 数据库和 FTS5 索引。已有合适版本时直接进入目录选择。
+2. 若 WorkBuddy 自带的 Node.js 版本过低，请保留该文件，单独安装兼容版本。环境不满足要求时，打开 [Node.js 官方下载页](https://nodejs.org/en/download)，选择 24 或更高的 LTS、Windows、x64、安装程序（.msi）。安装时保留 Add to PATH。安装器不会自行下载或更改 Node.js。
 3. 回到提示窗口单击“重新检测”。如果仍未找到，打开新 CMD，运行 `where.exe node` 和 `node -v` 检查路径与版本，再重新打开安装器。版本或架构不符请改用上述 x64 版本。缺少 SQLite 或 FTS5 请修复或重装官方版本，无需安装数据库服务。
-4. 如需查看检测详情，在解压目录的 CMD 运行 `install.exe --check --json | more`。`code` 标识结果，`node` 包含路径、版本、架构及 SQLite、FTS5 检查结果。此检查不安装、不连接邮箱。`geekworm-mail --check` 才会检查邮箱登录。
+4. 使用 WorkBuddy 内置 Node.js 新注册时，客户端通过 `install.exe --mcp` 启动，每次自动查找可用版本，不弹出安装窗口。已有配置若指向失效的 Node.js 路径，请先在客户端移除该项，再重新注册。查看检测详情时，在解压目录的 CMD 运行 `install.exe --check --json | more`。`code` 标识结果，`node` 包含路径、版本、架构及 SQLite、FTS5 检查结果。此检查不安装、不连接邮箱。`geekworm-mail --check` 才会检查邮箱登录。
 
 ## 让 AI 安装
 
@@ -21,7 +21,7 @@
 2. 检查当前 Windows 用户的安装情况。在解压目录以外运行 `where.exe geekworm-mail`，并检查建议目录以定位原程序，使用已知完整路径执行 `--status --json`。如果只要求注册且已安装，直接使用下文的客户端注册命令。升级 CJS 程序时沿用原目录，先让正在使用旧程序的客户端退出，勿强制结束进程。
 3. 在解压目录启动 `install.exe --check --json`，等待进程退出并读取标准输出。仅在退出码为 0 且 `code` 为 `OK` 时继续。否则报告 `message`，按上方指南处理，不自动安装 Node.js。
 4. 选择下方**一条**命令。默认安装到 `%LOCALAPPDATA%\Programs\Geekworm\Mail`。用户指定其他目录时加 `--dir` 和本机绝对路径。未指定注册客户端时仅安装。其他支持本地 stdio 的客户端见下文手动接入。
-5. 等待安装器退出并检查退出码。在目标目录使用程序完整路径运行 `--version` 和 `--status --json`，核对版本、路径、用户 PATH 及目标客户端的 `registered` 状态。当前终端可能仍使用旧 PATH。注册成功仅表示配置已写入，请用户重启客户端后核对 9 个邮件工具。
+5. 等待安装器退出并检查退出码。在目标目录使用程序完整路径运行 `--version` 和 `--status --json`，核对版本、路径、用户 PATH 及目标客户端的 `registered` 状态。`userPath` 检查当前 Windows 用户保存的 PATH，`processPath` 检查运行命令的进程 PATH 是否包含程序目录。两者可能不同。安装后请新开终端复查。若在沙箱内执行，建议在桌面用户的 CMD 中运行 `geekworm-mail --status` 核实。注册成功仅表示配置已写入，请用户重启客户端后核对 9 个邮件工具。
 6. 用 `geekworm-mail --help --json` 查询命令。便携目录缺少配置时可执行 `--init`，已有文件禁止自动重置。用户要求配置时启动 `geekworm-mail --settings` 让本人输入密码，窗口关闭后命令结束。不要读取或输出个人 config.json、凭据或完整客户端配置，不要求在对话中提供密码。安装无需运行邮件程序的 `--check`、同步、发信或安装 Skill。
 
 ### 静默安装命令
@@ -49,11 +49,12 @@ CMD 中紧接着运行 `echo %ERRORLEVEL%` 查看结果。每次最多注册一�
 ## 手动安装
 
 1. 从可信来源下载对应版本，将整个 ZIP 解压到单独目录。升级时先退出已连接的客户端，勿直接解压覆盖原安装目录。
-2. 双击 `install.exe`。窗口上方显示当前解压目录，下方默认填入建议目录 `%LOCALAPPDATA%\Programs\Geekworm\Mail`。可点“使用当前目录”原地安装，也可以浏览或输入其他绝对路径。“建议目录”可恢复默认值。
+2. 双击 `install.exe`。窗口分行显示 Node.js 版本及来源、SQLite 版本和 FTS5 状态。鼠标停在 Node.js 一行可查看完整路径。安装位置默认填入建议目录 `%LOCALAPPDATA%\Programs\Geekworm\Mail`。可点“使用当前目录”原地安装，也可以浏览或输入其他绝对路径。“建议目录”可恢复默认值。
 3. 选择仅本人可写的本机专用目录，避免公共下载目录、共享目录、磁盘根目录以及含分号或百分号的路径。
-4. 点击“确认安装”。安装器按需创建目录，更新程序和安装器，保留目标目录已有的 `config.json`。原地安装无需复制。目标目录会加入用户 PATH，重复安装不重复添加。取消或关闭确认窗口不会执行安装。
+4. 按需勾选 Codex 和 WorkBuddy。新注册默认不勾选，绿色“✓ 已注册”表示已注册到当前目录，无需重复勾选。已有注册保持不变。这里显示的是配置状态，不能据此判断客户端是否已安装。默认勾选“安装完成后打开邮箱设置”。
+5. 核对目录与版本后确认。根据目标目录中的程序和版本，按钮会提示安装、升级、重新安装或降级。安装器按需创建目录，更新程序和安装器，保留目标目录已有的 `config.json`。原地安装无需复制。目标目录会加入用户 PATH，重复安装不重复添加。取消或关闭确认窗口不会执行安装。
 
-无需管理员权限。便携使用可以跳过安装，在解压目录中运行。图形安装不注册 AI 客户端，也不安装 Skill。临时解压目录和安装目录不同时，请在安装目录中配置和启动程序。
+无需管理员权限。便携使用可以跳过安装，在解压目录中运行。安装器不会安装 Skill。临时解压目录和安装目录不同时，请在安装目录中配置和启动程序。
 
 安装器只在目标缺少配置时生成 `config.json`。安装后可在开始菜单的 Geekworm Mail 文件夹中选择“邮箱设置”或“打开安装目录”。
 
@@ -64,6 +65,10 @@ CMD 中紧接着运行 `echo %ERRORLEVEL%` 查看结果。每次最多注册一�
 - `CREDENTIAL_HELPER_FAILED` 表示组件无法运行。检查 .NET Framework、目录权限及应用控制策略，必要时联系管理员。
 - `CREDENTIAL_DECRYPT_FAILED` 表示解密失败。核对 Windows 用户和电脑后再考虑重设密码。
 - `CREDENTIAL_SAVE_FAILED` 表示凭据未保存。检查 DPAPI 和数据目录写权限。导入失败后及时清空 config.json 中残留的明文密码。
+
+## 回复与优先级
+
+回复默认在新正文和签名后附上原邮件，发送前核对引用及图片警告。要求“不引用原文”即可让 AI 在预览时设置 `quote=false`。CLI 可用 `geekworm-mail send --json draft.json --no-quote`。HTML 与 Markdown 在同一封邮件中附带纯文本版本。新邮件清单可让 AI 按 `priority` 将发件人标注的高优先级邮件排在前面。
 
 ## 邮箱配置
 
@@ -167,7 +172,7 @@ geekworm-mail search --account a@example.com --latest
 
 运行 `geekworm-mail --mcp-config` 生成含绝对路径且无密码的 JSON。每个客户端配置一次，共用同一份程序。将 `--mcp-config` 输出中的 `geekworm_mail` 项合并到 WorkBuddy 的 `mcpServers` 中，保留其他服务。Codex 使用 TOML，将输出的命令与参数分别填入仓库中的示例。更换目录或 Node.js 路径后重新生成。
 
-在客户端添加本地 MCP 服务，名称填 `geekworm_mail`，传输方式选 STDIO。命令填检测通过的 `node.exe` 绝对路径，第一个参数填 `geekworm-mail.cjs` 绝对路径，第二个参数填 `mcp`。
+在客户端添加本地 MCP 服务，名称填 `geekworm_mail`，传输方式选 STDIO。按 `geekworm-mail --mcp-config` 输出填写 command 和 args。
 
 - [Codex 配置示例](https://github.com/geekworm-com/geekworm-mail/blob/main/packaging/codex.example.toml)
 - [WorkBuddy 配置示例](https://github.com/geekworm-com/geekworm-mail/blob/main/packaging/workbuddy.example.json)
@@ -193,7 +198,7 @@ geekworm-mail search --account a@example.com --latest
 
 ## 升级与回退
 
-等待任务结束，退出相关客户端，备份程序和配置。将新版解压到单独目录。原目录已有 0.8.0 的 CJS 程序时，选择原目录安装以保留 config.json。如果原目录有旧主程序 `geekworm-mail.exe`，安装器会拒绝覆盖。请先取消旧注册并卸载旧程序，或另选空目录并核对 PATH 和客户端注册路径。需要回退时，在数据库结构兼容的前提下恢复旧程序和配置。遇到 INCOMPATIBLE_DATABASE 请停用并联系维护人员。
+等待任务结束，退出相关客户端，备份程序和配置。将新版解压到单独目录。原目录已有 CJS 程序时，选择原目录安装以保留 config.json。如果原目录有旧主程序 `geekworm-mail.exe`，安装器会拒绝覆盖。请先取消旧注册并卸载旧程序，或另选空目录并核对 PATH 和客户端注册路径。需要回退时，在数据库结构兼容的前提下恢复旧程序和配置。遇到 INCOMPATIBLE_DATABASE 请停用并联系维护人员。
 
 数据和加密凭据位于 `%LOCALAPPDATA%\Geekworm\Mail`，请勿删除或随包转发。升级后重新预览尚未提交的邮件。对发送结果未知的邮件先核实，不要重复发送。
 

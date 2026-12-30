@@ -1,3 +1,4 @@
+import { originalQuote, plainAlternative } from './quote'
 import { z } from 'zod'
 import { createHash, randomUUID } from 'node:crypto'
 import { join, basename, isAbsolute } from 'node:path'
@@ -23,6 +24,7 @@ const draft = z
     account: address.optional(),
     action: z.enum(['new', 'reply', 'replyAll']).default('new'),
     ref: z.string().optional(),
+    quote: z.boolean().optional(),
     to: emails.optional(),
     cc: emails.optional(),
     bcc: emails.optional(),
@@ -65,7 +67,7 @@ const digest = (v: string | Buffer) => createHash('sha256').update(v).digest('he
 function targets(value: unknown) {
   return parse(String(value || ''), { flatten: true }).map((t) => t.address || '')
 }
-function compose(s: Store, d: Draft, id: string) {
+async function compose(s: Store, d: Draft, id: string) {
   if ((d.action === 'new') !== (d.ref === undefined) || d.ref === '') throw new MailError('INVALID_REF')
   const original = d.ref ? s.resolve(d.ref, d.account) : undefined
   const a = original?.account ?? s.account(d.account),
@@ -123,7 +125,7 @@ function compose(s: Store, d: Draft, id: string) {
   if ((d.body === undefined) === (d.bodyFile === undefined)) throw new MailError('BODY_REQUIRED')
   const body = d.bodyFile ? file(d.bodyFile).toString('utf8') : d.body!
   if (!body.trim() || body.length > 300000) throw new MailError('INVALID_BODY')
-  const html =
+  let html =
     d.format === 'markdown'
       ? new MarkdownIt({ html: false }).render(body)
       : d.format === 'html'
@@ -142,7 +144,24 @@ function compose(s: Store, d: Draft, id: string) {
   })
   for (const match of html?.matchAll(/\bcid:([^"'\s>]+)/gi) ?? [])
     if (!cids.has(match[1])) throw new MailError('MISSING_INLINE_IMAGE')
+  if (d.quote && !r) throw new MailError('INVALID_REF')
+  const quote = r && d.ref && d.quote !== false
+    ? await originalQuote(s, d.ref, r, id, html !== undefined, warnings)
+    : undefined
+  let text = html === undefined ? body : plainAlternative(html)
+  if (quote) {
+    text += '\n\n' + quote.text
+    if (html !== undefined) {
+      const end = html.search(/<\/body\s*>/i)
+      html = end < 0 ? html + quote.html : html.slice(0,end) + quote.html + html.slice(end)
+    }
+    files.push(...quote.images)
+  }
   const preview = {
+    quote: !!quote,
+    quotedImages: quote?.images.length ?? 0,
+    omittedImages: quote?.omitted ?? 0,
+    text,
     action: d.action,
     ref: d.ref,
     from: a.address,
@@ -232,7 +251,7 @@ export async function send(s: Store, o: z.output<typeof sendSchema>, keys: strin
     if (confirmed !== undefined || previewId) throw new MailError('INVALID_INPUT')
     const id = randomUUID(),
       expires = Date.now() + lifetime
-    const { preview, hash } = compose(s, draft.parse(d), id)
+    const { preview, hash } = await compose(s, draft.parse(d), id)
     for (const f of readdirSync(dir)) {
       if (/^preview-[a-f0-9-]{36}$/.test(f)) {
         try {
@@ -266,7 +285,7 @@ export async function send(s: Store, o: z.output<typeof sendSchema>, keys: strin
   const saved = JSON.parse(dpapi('Unprotect', readFileSync(path)).toString())
   if (saved.id !== previewId || saved.expires <= Date.now() || saved.version !== VERSION)
     throw new MailError('PREVIEW_EXPIRED')
-  const { a, preview: m, hash, files } = compose(s, draft.parse(saved.d), previewId)
+  const { a, preview: m, hash, files } = await compose(s, draft.parse(saved.d), previewId)
   if (hash !== saved.hash) throw new MailError('PREVIEW_CHANGED')
   const message: import('nodemailer').SendMailOptions = {
     from: m.from,
@@ -274,7 +293,7 @@ export async function send(s: Store, o: z.output<typeof sendSchema>, keys: strin
     cc: m.cc,
     bcc: m.bcc,
     subject: m.subject,
-    text: m.format === 'html' ? undefined : m.body,
+    text: m.text,
     html: m.html,
     messageId: m.messageId,
     inReplyTo: m.inReplyTo,
