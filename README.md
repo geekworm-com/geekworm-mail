@@ -6,9 +6,9 @@
 
 ## 下载 Windows x64 版
 
-**[下载 Geekworm Mail 0.9.0（Windows x64，ZIP）](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.9.0/Geekworm-Mail-0.9.0-win-x64.zip)**
+**[下载 Geekworm Mail 0.10.3（Windows x64，ZIP）](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.10.3/Geekworm-Mail-0.10.3-win-x64.zip)**
 
-上方链接指向已发布版本。下文介绍 0.10.3 构建，安装时请以下载包内的 `INSTALL.md` 为准。
+安装前请阅读 ZIP 包内的 `INSTALL.md`。
 
 需要 .NET Framework 4.x 和 **Windows x64 Node.js 22.23.4 或更高版本**。安装器先查找系统 Node.js，再检查 WorkBuddy 自带的版本。通过 SQLite 和 FTS5 检测即可使用，无需另装依赖。若未通过，请从 [Node.js 官网](https://nodejs.org/en/download) 安装 Windows x64 LTS，保留 Add to PATH，再点击“重新检测”。
 

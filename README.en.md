@@ -6,9 +6,9 @@
 
 ## Download for Windows x64
 
-**[Download Geekworm Mail 0.9.0 (Windows x64, ZIP)](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.9.0/Geekworm-Mail-0.9.0-win-x64.zip)**
+**[Download Geekworm Mail 0.10.3 (Windows x64, ZIP)](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.10.3/Geekworm-Mail-0.10.3-win-x64.zip)**
 
-The link above points to the published release. The instructions below describe build 0.10.3. Follow the `INSTALL.md` included in your download.
+Read the `INSTALL.md` included in the ZIP before installing.
 
 Requires .NET Framework 4.x and **Node.js 22.23.4 or later for Windows x64**. The installer checks the system runtime first, then the one bundled with WorkBuddy. If SQLite and FTS5 checks pass, no additional setup is needed. Otherwise install [Node.js LTS for Windows x64](https://nodejs.org/en/download) with Add to PATH enabled and click 重新检测 (Retry).
 
