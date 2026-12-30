@@ -134,11 +134,13 @@ export async function management({ root, ca, Store, saveSecret, cli, env, exe, p
     assert.equal((await cli('folder', '--submit', create.previewId)).status, 'error')
     const actionFile = join(dataDir(root), 'tmp', 'action-' + create.previewId)
     const original = readFileSync(actionFile)
-    const damaged = Buffer.from(original)
-    damaged[16] ^= 1
-    writeFileSync(actionFile, damaged)
-    assert.equal((await submit('folder', create.previewId)).status, 'error')
-    assert.equal(writes.length, 0)
+    for (const offset of [16, Math.floor(original.length / 2), original.length - 1]) {
+      const damaged = Buffer.from(original)
+      damaged[offset] ^= 1
+      writeFileSync(actionFile, damaged)
+      assert.equal((await submit('folder', create.previewId)).status, 'error')
+      assert.equal(writes.length, 0)
+    }
     writeFileSync(actionFile, original)
     ok(await submit('folder', create.previewId))
     assert.equal((await submit('folder', create.previewId)).status, 'error')

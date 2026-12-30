@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { join, isAbsolute } from 'node:path'
 import { mkdirSync, mkdtempSync, rmdirSync, writeFileSync, rmSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
@@ -59,11 +60,16 @@ export function secretPath(id: string) {
   return join(dataRoot(), 'credentials', id + '.dpapi')
 }
 
+// Check the complete stored file for corruption. DPAPI still protects the payload.
 export function protectPreview(data: Buffer) {
-  return credentialOperation('Protect', data)
+  const blob = credentialOperation('Protect', data)
+  return Buffer.concat([blob, createHash('sha256').update(blob).digest()])
 }
 export function unprotectPreview(data: Buffer) {
-  return credentialOperation('Unprotect', data)
+  const blob = data.subarray(0, -32)
+  if (!blob.length || !createHash('sha256').update(blob).digest().equals(data.subarray(-32)))
+    throw new MailError('INVALID_PREVIEW')
+  return credentialOperation('Unprotect', blob)
 }
 export function encodeCredential(data: Buffer) {
   return credentialOperation('Protect', data)
