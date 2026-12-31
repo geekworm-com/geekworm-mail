@@ -1,6 +1,11 @@
 # Mac mini M4 开发交接
 
-## 0.12.0 接手入口
+## 0.12.1 接手入口
+
+- 递交代码见 `cdd6aad`。先阅读[账号接口](docs/ACCOUNT-API.md)和[回归记录](docs/ACCEPTANCE.md#0121-回归)。从 0.12.0 升级时，使用独立目录的宿主应重新生成 MCP 配置并重连。切换 IMAP 来源须重新查询，旧版已混合的历史记录无法自动拆分。
+- 两平台的 npm test 均已纳入 stats-cache。macOS 正式包由 npm run package:macos 生成，Windows 包从 GitHub Actions 获取。测试使用隔离目录和合成数据。
+
+## 0.12.0 历史交接
 
 - 本版以[需求规格](docs/Geekworm-Mail-MCP-V1.0-需求规格说明书.md)、[开发计划](docs/Geekworm-Mail-V1.0-技术设计与开发计划.md#0120-开发计划)和[验收记录](docs/ACCEPTANCE.md#0120-验收计划)为准。下方 0.11.0 的九工具和 send 草稿模式只适用于旧包。
 - 程序集成先读[账号管理接口](docs/ACCOUNT-API.md)。使用 capabilities 确认 apiVersion=1，管理与 MCP 启动传入相同 --data-dir。账号改动在下一次调用生效，更换目录或升级程序后重连。模型只查询账号摘要。宿主自行限制文件和进程访问。

@@ -1,5 +1,25 @@
 # Geekworm Mail 验收记录
 
+## 0.12.1 回归
+
+| 场景 | 自动化与判定 |
+| --- | --- |
+| 独立数据目录 | integration 用生成的启动配置连接 MCP，含中文空格的两个目录互不影响。registration 另验 Windows WorkBuddy 启动器传参 |
+| 更换 IMAP 来源 | stats-cache 分别更换主机、端口、连接方式，旧引用不可用，进度独立，切回恢复。只改 SMTP 保持原引用，另一账号不受影响 |
+| 停用账号 | integration 清除并重设密码，显式检查进入连接阶段，修改名称后仍禁用，普通搜索不可用 |
+| 纯附件转发 | features 核对预览、模拟 SMTP 收到的附件字节及原信头，回复空正文仍报错 |
+| 标签未知 | stats-cache 区分 NULL 与空数组，检查筛选范围、命中数、列举与分组完整性 |
+| 缓存清理 | 同一账号两份 EML 实测只用一条 IMAP 连接，清理后可重新下载。共享、离线和旧来源的受保护附件仍在 |
+
+以上场景已在程序提交 `cdd6aad` 上通过。macOS 本机执行 npm run package:macos，33 条 PASS。使用隔离 HOME 与 CODEX_HOME 从 0.12.0 升级，确认测试账号与凭据状态、Codex app-server 发现 13 个工具，回退后可查询同步状态。[Windows Server 2022 / Node 24](https://github.com/geekworm-com/geekworm-mail/actions/runs/52928093442) 完成 npm test、0.10.4 升级与回退检查、四文件打包校验。两份 ZIP 均通过完整性检查。使用合成数据及模拟服务器，未对真实邮箱或 Windows 桌面客户端做人工联调。
+
+正式包 SHA-256
+
+```text
+7695dbcd348618d1265e6d90bd97cbb22dfc48663292397a77ac4c0956c74207  dist/Geekworm-Mail-0.12.1-macos.zip
+8586c87718c7c2cdf0afa146c715f22512874e807d2f567bea14f14a1fec45d6  dist/Geekworm-Mail-0.12.1-win-x64.zip
+```
+
 ## 0.12.0 验收计划
 
 P0 确定[需求](Geekworm-Mail-MCP-V1.0-需求规格说明书.md#7-验收标准)、[设计与排期](Geekworm-Mail-V1.0-技术设计与开发计划.md#0120-开发计划)和验收场景。本表区分自动化覆盖与尚未验证的场景，历史结果不计入本版。优先使用隔离目录、合成邮件与本地 IMAP / SMTP 模拟环境。不得使用真实收件人做默认测试。
