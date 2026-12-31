@@ -1,38 +1,44 @@
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { file, loadConfig, testAccount, Row } from './config'
-import { Store } from './store'
-import { address, MailError } from './model'
+import { file, inspectConfig, loadConfig, testAccount, Row } from './config'
+import { Store, sameSource } from './store'
+import { join } from 'node:path'
+import { address, MailError, Config } from './model'
 import { probe, check } from './setup'
 import { dataRoot, secretPath } from './local'
 
 export const accountSchema = z
   .object({ action: z.enum(['list', 'status']).default('list'), account: address.optional() })
   .strict()
-function summary(rows: Row[], email?: string) {
-  const s = new Store()
+function summary(rows: Row[], email?: string, scope?: Config[]) {
+  const s = scope && !existsSync(join(dataRoot(true), 'mail.sqlite')) ? undefined : new Store(scope)
   try {
     const accounts = rows
       .filter((r) => !email || r.email === email)
       .map((r) => {
-        const owner = s.db.prepare('SELECT id FROM accounts WHERE address=?').get(r.email)
+        const owner = s?.configured(r.email)
+        const matches = !scope || (owner && scope.some((cfg) => sameSource(owner, cfg)))
         return {
           email: r.email,
           name: r.name ?? '',
           default: r.default,
           enabled: r.enabled !== false,
-          passwordConfigured: !!owner && existsSync(secretPath(String(owner.id))),
+          passwordConfigured: !!owner && !!matches && existsSync(secretPath(owner.id, !!scope)),
         }
       })
     if (email && !accounts.length) throw new MailError('ACCOUNT_NOT_CONFIGURED')
     return { accounts }
   } finally {
-    s.close()
+    s?.close()
   }
 }
-export function accounts(input: unknown) {
+export function accounts(input: unknown, readOnly = false) {
   const o = accountSchema.parse(input)
+  if (readOnly) {
+    const { rows, configs } = existsSync(file) ? inspectConfig() : { rows: [], configs: [] }
+    return summary(rows, o.account, configs)
+  }
   return summary(existsSync(file) ? loadConfig().rows : [], o.account)
 }
 export function accountCommand(args: string[]) {

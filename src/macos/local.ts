@@ -15,7 +15,15 @@ function privateDir(path: string) {
   if ((stat.mode & 0o777) !== 0o700) chmodSync(path, 0o700)
   return path
 }
-export function dataRoot() {
+export function dataRoot(readOnly = false) {
+  if (readOnly) {
+    for (const path of [root, join(root, 'credentials')]) {
+      const st = lstatSync(path, { throwIfNoEntry: false })
+      if (st && (!st.isDirectory() || st.uid !== process.getuid!() || (st.mode & 0o077)))
+        throw new MailError('INVALID_DATA_DIRECTORY')
+    }
+    return root
+  }
   privateDir(root)
   for (const name of ['credentials', 'tmp']) privateDir(join(root, name))
   return root
@@ -24,14 +32,14 @@ export function attachmentCache() {
   if(customRoot) return privateDir(join(customRoot,'attachments'))
   return privateDir(join(homedir(), 'Library', 'Caches', 'Geekworm Mail'))
 }
-export function secretPath(id: string) {
+export function secretPath(id: string, readOnly = false) {
   if (!/^[a-f0-9-]{36}$/.test(id)) throw new MailError('INVALID_ACCOUNT')
-  const path = join(dataRoot(), 'credentials', id + '.cred')
+  const path = join(dataRoot(readOnly), 'credentials', id + '.cred')
   const stat = lstatSync(path, { throwIfNoEntry: false })
   if (stat) {
     if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid!())
       throw new MailError('CREDENTIAL_UNAVAILABLE')
-    if ((stat.mode & 0o777) !== 0o600) chmodSync(path, 0o600)
+    if (!readOnly && (stat.mode & 0o777) !== 0o600) chmodSync(path, 0o600)
   }
   return path
 }

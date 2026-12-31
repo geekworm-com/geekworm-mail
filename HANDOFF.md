@@ -1,5 +1,9 @@
 # Mac mini M4 开发交接
 
+## 0.13.0 开发版
+
+P0～P4 已完成，详见[联调说明](docs/MCP-DISCOVERY.md)和[验收记录](docs/ACCEPTANCE.md)。本机开发入口为 `build/0.13.0-dev/macos/geekworm-mail.cjs`，用 Node 启动并指定独立目录。正式版仍为 0.12.1。未发布、未替换安装。P5 等待实际审批记录，再评估工具拆分。
+
 ## 0.12.1 接手入口
 
 - 递交代码见 `cdd6aad`。先阅读[账号接口](docs/ACCOUNT-API.md)和[回归记录](docs/ACCEPTANCE.md#0121-回归)。从 0.12.0 升级时，使用独立目录的宿主应重新生成 MCP 配置并重连。切换 IMAP 来源须重新查询，旧版已混合的历史记录无法自动拆分。

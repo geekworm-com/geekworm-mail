@@ -84,13 +84,24 @@ function ref(a: Account, id: string) {
 function archiveKey(email: string, imap: Config['imap']) {
   return ['archived', imap.host.toLowerCase(), imap.port, imap.security ?? 'ssl', email].join(':')
 }
+export function sameSource(account: Account, cfg: Config) {
+  return (
+    archiveKey(account.address, JSON.parse(account.settings).imap) === archiveKey(cfg.address, cfg.imap)
+  )
+}
 export class Store {
   readonly db: DatabaseSync
-  constructor() {
-    this.db = new DatabaseSync(join(dataRoot(), 'mail.sqlite'), { timeout: 5000 })
+  constructor(private readonly readScope?: Config[]) {
+    const readOnly = readScope !== undefined
+    this.db = new DatabaseSync(join(dataRoot(readOnly), 'mail.sqlite'), { timeout: 5000, readOnly })
     try {
       this.db.exec('PRAGMA foreign_keys=ON')
       const version = () => this.db.prepare('PRAGMA user_version').get()!.user_version
+      if (readOnly) {
+        if (version() !== 1) throw new MailError('INCOMPATIBLE_DATABASE')
+        this.db.exec('BEGIN')
+        return
+      }
       if (version() === 0)
         this.write(() => {
           if (version() === 0) this.db.exec(schema)
@@ -210,6 +221,14 @@ export class Store {
   account(email?: string) {
     return accountBy(this.db, email)
   }
+  requireMessageFields() {
+    const row = this.db
+      .prepare(
+        "SELECT count(*) n FROM pragma_table_info('messages') WHERE name IN ('labels','body_preview','priority')",
+      )
+      .get()
+    if (row?.n !== 3) throw new MailError('CACHE_UPGRADE_REQUIRED')
+  }
   // Bind replies to the original account even if the default was changed.
   resolve(reference: string, email?: string) {
     const parts = reference.split('/')
@@ -218,7 +237,12 @@ export class Store {
     const account = this.db
       .prepare('SELECT * FROM accounts WHERE active=1 AND db_id=? AND id=?')
       .get(database, owner) as Account | undefined
-    if (!account) throw new MailError('INVALID_REF')
+    if (
+      !account ||
+      (this.readScope &&
+        !this.readScope.some((cfg) => cfg.address === account.address && sameSource(account, cfg)))
+    )
+      throw new MailError('INVALID_REF')
     if (email && account.address !== address.parse(email)) throw new MailError('ACCOUNT_MISMATCH')
     const row = this.db
       .prepare('SELECT * FROM messages WHERE account_id=? AND record_id=?')

@@ -11,11 +11,12 @@ export function attachmentCache() {
   return join(dataRoot(), 'attachments')
 }
 
-export function dataRoot() {
+export function dataRoot(readOnly = false) {
   if(customRoot) return customRoot
   const base = process.env.LOCALAPPDATA
   if (!base || !isAbsolute(base)) throw new MailError('NO_LOCAL_APP_DATA')
   const dir = join(base, 'Geekworm', 'Mail')
+  if (readOnly) return dir
   for (const folder of ['credentials', 'attachments', 'tmp', 'logs'])
     mkdirSync(join(dir, folder), { recursive: true })
   return dir
@@ -57,9 +58,9 @@ function credentialOperation(method: 'Protect' | 'Unprotect' | 'prompt', data?: 
     }
   }
 }
-export function secretPath(id: string) {
+export function secretPath(id: string, readOnly = false) {
   if (!/^[a-f0-9-]{36}$/.test(id)) throw new MailError('INVALID_ACCOUNT')
-  return join(dataRoot(), 'credentials', id + '.dpapi')
+  return join(dataRoot(readOnly), 'credentials', id + '.dpapi')
 }
 
 // Check the complete stored file for corruption. DPAPI still protects the payload.

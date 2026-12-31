@@ -18,11 +18,11 @@ import { Store } from './store'
 export { file }
 const template = require('../build/template.json')
 const encode = (data: unknown) => JSON.stringify(data, null, 2) + '\n'
-function rawFile() {
+function rawFile(readOnly = false) {
   const st = lstatSync(file, { throwIfNoEntry: false })
   if (!st) throw new MailError('CONFIG_MISSING')
   if (!st.isFile() || st.nlink !== 1 || st.size > 1024 * 1024) throw new MailError('INVALID_CONFIG')
-  if (process.platform === 'darwin' && (st.mode & 0o777) !== 0o600) chmodSync(file, 0o600)
+  if (!readOnly && process.platform === 'darwin' && (st.mode & 0o777) !== 0o600) chmodSync(file, 0o600)
   return readFileSync(file, 'utf8')
 }
 function replace(old: string, data: unknown) {
@@ -97,6 +97,12 @@ function parse(raw: string) {
     }
     throw new MailError('INVALID_CONFIG')
   }
+}
+// Inspect the current file without importing pending passwords or rewriting it.
+export function inspectConfig() {
+  dataRoot(true)
+  const { active, configs } = parse(rawFile(true))
+  return { rows: active, configs }
 }
 export function loadConfig(edit?: { expected: string; rows: Row[] }) {
   const s = new Store()
