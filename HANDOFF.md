@@ -1,5 +1,14 @@
 # Mac mini M4 开发交接
 
+## 0.12.0 接手入口
+
+- 本版以[需求规格](docs/Geekworm-Mail-MCP-V1.0-需求规格说明书.md)、[开发计划](docs/Geekworm-Mail-V1.0-技术设计与开发计划.md#0120-开发计划)和[验收记录](docs/ACCEPTANCE.md#0120-验收计划)为准。下方 0.11.0 的九工具和 send 草稿模式只适用于旧包。
+- 程序集成先读[账号管理接口](docs/ACCOUNT-API.md)。使用 capabilities 确认 apiVersion=1，管理与 MCP 启动传入相同 --data-dir。账号改动在下一次调用生效，更换目录或升级程序后重连。模型只查询账号摘要。宿主自行限制文件和进程访问。
+- P0 为 `47bfd43`，程序实现 `67ce55c`，Windows 启动凭据导入修复及投递回归 `fa8acba`。运行 npm test，另可运行 node tests/stats-cache.mjs 检查双账号统计和缓存。实机 Codex 工具发现用 node tests/codex-macos.mjs，需已注册 0.12.0。
+- 按版本保存正式 ZIP 于 dist，测试及打包中间文件放 build。0.12.0 在隔离目录验证安装和升级，未替换真实用户目录的安装。数据库压缩仍在 TODO。
+
+## 0.11.0 历史交接
+
 P4 已推送（`6770cd1`）。0.11.0 双平台自动化回归及打包已通过，详见[验收记录](docs/ACCEPTANCE.md)。Windows 包由 [GitHub Actions](https://github.com/geekworm-com/geekworm-mail/actions/runs/52752966238) 构建，macOS 包由 Mac mini M4 构建。
 
 先读 [AGENTS.md](AGENTS.md)、[技术设计](docs/Geekworm-Mail-V1.0-技术设计与开发计划.md)第 2.3、7 节和[验收记录](docs/ACCEPTANCE.md)。
