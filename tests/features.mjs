@@ -353,6 +353,20 @@ export async function features({ root, exe, prefix, env, Store, saveSecret, cli,
     assert.equal(unknown.smtpCode, undefined)
     assert.equal((await submit(last.previewId)).data.replayed, true)
     assert.equal(deliveries.length, 6)
+    drop=false
+    finalReply='250 queued'
+    const sentForward=await submit(forwarded.data.previewId)
+    assert.equal(sentForward.data.delivery,'accepted')
+    const forwardedMail=await simpleParser(deliveries.at(-1))
+    assert.equal(forwardedMail.to.value[0].address,'forward@example.invalid')
+    assert.equal(forwardedMail.attachments[0].content.toString(),'hello')
+    assert.equal(forwardedMail.inReplyTo,undefined)
+    const cleaned=await cli('cache','clean-eml','--submit',clean.data.previewId,'--confirmed')
+    assert.equal(cleaned.data.deleted,1,JSON.stringify(cleaned))
+    assert(!existsSync(eml.data.path))
+    assert.equal((await cli('media',original,'--part','eml')).data.cached,false)
+    assert(existsSync(pdf.data.path))
+    console.log('PASS forwarded MIME and EML cache cleanup with online verification and re-download')
     console.log(
       'PASS P5 TLS SMTP, preview binding, dual submission, partial rejection, refusal, unknown and no retry',
     )

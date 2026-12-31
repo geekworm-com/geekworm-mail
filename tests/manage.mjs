@@ -1,7 +1,6 @@
 import { dataDir, config as setConfig } from './config.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:tls'
-import { createServer as createTcpServer } from 'node:net'
 import { createInterface } from 'node:readline'
 import { spawnSync } from 'node:child_process'
 import { once } from 'node:events'
@@ -115,10 +114,34 @@ export async function management({ root, ca, Store, saveSecret, cli, env, exe, p
   srv.listen(0, '127.0.0.1')
   await once(srv, 'listening')
   let smtpConnections = 0
-  const smtp = createTcpServer((socket) => {
-    smtpConnections++
-    socket.destroy()
-  })
+  let smtpMode = 'ok'
+  const smtp = createServer(
+    { key: readFileSync(join(root, 'key.pem')), cert: readFileSync(ca) },
+    (socket) => {
+      smtpConnections++
+      socket.on('error', () => {})
+      const say = (line) => socket.write(line + '\r\n')
+      say('220 local')
+      let data = false
+      createInterface({ input: socket }).on('line', (line) => {
+        if (data) {
+          if (line !== '.') return
+          if (smtpMode === 'drop') return socket.destroy()
+          data = false
+          return say('250 queued')
+        }
+        if (line.startsWith('EHLO')) return say('250-local\r\n250 AUTH PLAIN')
+        if (line.startsWith('AUTH')) return say('235 ok')
+        if (line.startsWith('RCPT') && line.includes('reject@')) return say('550 rejected')
+        if (line === 'DATA') {
+          data = true
+          return say('354 send')
+        }
+        if (line === 'QUIT') return socket.end('221 bye\r\n')
+        say('250 ok')
+      })
+    },
+  )
   smtp.listen(0, '127.0.0.1')
   await once(smtp, 'listening')
   const db = new Store()
@@ -278,6 +301,26 @@ export async function management({ root, ca, Store, saveSecret, cli, env, exe, p
     ok(await submit('draft', trashPlan.previewId))
     assert.equal(boxes.get('Drafts').length, 0)
     assert.equal(smtpConnections, 0)
+    for (const [mode, expected] of [
+      ['ok', 'accepted'],
+      ['reject', 'partial'],
+      ['drop', 'unknown'],
+    ]) {
+      smtpMode = mode
+      const to = ['demo@example.invalid']
+      if (mode === 'reject') to.push('reject@example.invalid')
+      const preview = ok(
+        await call('draft', { action: 'create', message: { to, subject: 'mock', body: 'sample' } }),
+      )
+      const saved = ok(await submit('draft', preview.previewId))
+      const ready = ok(await call('send', { action: 'fromDraft', ref: saved.ref }))
+      const result = await submit('send', ready.previewId)
+      assert.equal(result.data.delivery, expected)
+      assert.equal(boxes.get('Drafts').includes(draftId), mode !== 'ok')
+      assert.equal((await submit('send', ready.previewId)).data.replayed, true)
+    }
+    assert.equal(smtpConnections, 3)
+    console.log('PASS fromDraft accepted, partially refused, disconnected, cleanup and no replay')
     console.log(
       'PASS folder, batch trash, restore, stale UID, uncertain result, draft without SMTP, body limits via CLI and MCP',
     )

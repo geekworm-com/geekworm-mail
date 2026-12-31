@@ -18,7 +18,7 @@ import { Store } from './store'
 import { address, MailError } from './model'
 import { promptPassword, saveSecret, secretPath } from './local'
 import { check, explain } from './setup'
-import { init, loadConfig } from './config'
+import { file, init, loadConfig } from './config'
 
 declare const VERSION: string
 declare const THIRD_PARTY: string
@@ -198,6 +198,9 @@ async function result(fn: () => unknown) {
   }
 }
 async function mcp() {
+  // Existing Windows installations import pending credentials at startup.
+  // Empty stores can still discover tools before their first account is added.
+  if (windows && existsSync(file)) loadConfig()
   const server = new McpServer(
     { name: 'geekworm-mail', version: VERSION },
     {
