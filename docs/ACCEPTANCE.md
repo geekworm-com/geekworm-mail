@@ -4,7 +4,14 @@
 
 macOS Node.js 26.0.0 全量回归 37 条 PASS。候选包 ZIP 完整性通过，程序与第二轮联调版逐字节一致。使用隔离 HOME 和 CODEX_HOME 运行 0.12.1 → 0.13.0 → 0.12.1，确认配置、凭据、附件校验值不变，原邮件引用、缓存附件和全文搜索可用。Codex app-server 识别全部 17 个工具。测试未使用真实邮箱，未替换当前安装。
 
-候选包位于 build/0.13.0-p6，发布前保留 0.12.1 下载链接。macOS SHA-256 为 `1f6e19ebce2d99364cf60ad0a5798d40ba792e5f55105b3e16a639689782ba0c`。
+[Windows Server 2022 / Node 24 回归](https://github.com/geekworm-com/geekworm-mail/actions/runs/52935040328) 在 `4d15158` 上通过。覆盖 npm test、17 个工具定义与摘要、只读并发、零 IMAP 连接、从 0.10.4 升级、同结构回退及安装包四文件验证。未运行 Windows 桌面客户端人工验收。
+
+两平台候选 ZIP 均已检查完整性、文件清单及安装说明，Windows 下载包摘要与 CI 输出一致。候选包位于 build/0.13.0-p6，发布前保留 0.12.1 下载链接。
+
+```text
+1f6e19ebce2d99364cf60ad0a5798d40ba792e5f55105b3e16a639689782ba0c  Geekworm-Mail-0.13.0-macos.zip
+f4b792600ccbd904f671af7483e46ca90c60b8e94c444e3f70fbbdb84922f558  Geekworm-Mail-0.13.0-win-x64.zip
+```
 
 ## 0.13.0 P5 本地只读工具
 

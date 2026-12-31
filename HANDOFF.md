@@ -4,6 +4,8 @@
 
 P0～P5 已完成，详见[联调说明](docs/MCP-DISCOVERY.md)和[验收记录](docs/ACCEPTANCE.md)。本机开发入口为 `build/0.13.0-p5/macos/geekworm-mail.cjs`，用 Node 启动并指定独立目录。正式版仍为 0.12.1。未发布、未替换安装。P5 清单版本为 2，共 17 个工具，第二轮联调通过，停止拆分。审批接入与会话工具自动刷新由 Codex LAN 负责。保留 build/0.13.0-dev 中的第一轮开发版。
 
+P6 候选程序提交 `4d15158`，双平台自动化回归与打包已通过。两份待发布 ZIP、SHA256SUMS 和发布说明 RELEASE.md 保存在本机 `build/0.13.0-p6/`。正式发布时核对摘要，将已验收的原包放入 dist，避免重新生成或覆盖。同步更新中英文 README 下载版本及直链，保留 releases/latest。发布后核对远端附件及校验值。
+
 ## 0.12.1 接手入口
 
 - 递交代码见 `cdd6aad`。先阅读[账号接口](docs/ACCOUNT-API.md)和[回归记录](docs/ACCEPTANCE.md#0121-回归)。从 0.12.0 升级时，使用独立目录的宿主应重新生成 MCP 配置并重连。切换 IMAP 来源须重新查询，旧版已混合的历史记录无法自动拆分。
