@@ -157,6 +157,49 @@ function renameCache(s: Store, a: Account, p: State, source: string, to: string)
   s.db.prepare('UPDATE accounts SET list_state=? WHERE id=?').run(JSON.stringify(boundaries), a.id)
 }
 
+export const flagsGetSchema = manageSchemas.flags
+  .pick({ account: true, refs: true, folder: true })
+  .extend({ action: z.enum(['get', 'listLabels']).default('get') })
+  .strict()
+
+export function cachedFlags(s: Store, input: unknown) {
+  const o = flagsGetSchema.parse(input)
+  if (o.action === 'listLabels') {
+    if (o.refs) throw new MailError('INVALID_INPUT')
+    const a = s.account(o.account)
+    const rows = s.db
+      .prepare(
+        'SELECT DISTINCT j.value AS label FROM messages m,json_each(m.labels) j WHERE account_id=? AND deleted_at IS NULL AND (? IS NULL OR folder=?) ORDER BY label',
+      )
+      .all(a.id, o.folder ?? null, o.folder ?? null)
+    const unknownLabels = Number(
+      s.db
+        .prepare(
+          'SELECT count(*) n FROM messages WHERE account_id=? AND deleted_at IS NULL AND labels IS NULL AND (? IS NULL OR folder=?)',
+        )
+        .get(a.id, o.folder ?? null, o.folder ?? null)!.n,
+    )
+    return {
+      account: a.address,
+      labels: rows.map((x) => x.label),
+      source: 'cache',
+      unknownLabels,
+      complete: !unknownLabels,
+    }
+  }
+  if (!o.refs || o.folder) throw new MailError('INVALID_INPUT')
+  const a = s.resolve(o.refs[0], o.account).account
+  const items = copies(s, a, o.refs)
+  return {
+    account: a.address,
+    source: 'cache',
+    items: items.map(({ ref }) => {
+      const { seen, flagged, labels } = s.get(ref, a.address)
+      return { ref, seen, flagged, labels }
+    }),
+  }
+}
+
 const lifetime = 15 * 60 * 1000
 export async function manage(s: Store, op: Op, input: unknown) {
   const request: Options = manageSchemas[op].parse(input)
@@ -186,28 +229,9 @@ export async function manage(s: Store, op: Op, input: unknown) {
     deadline = saved.expires
     expected = saved.hash
   } else if (request.previewId || request.confirmed !== undefined) throw new MailError('INVALID_INPUT')
-  if (op === 'flags' && o.action === 'listLabels') {
-    if (submit || o.refs || o.label) throw new MailError('INVALID_INPUT')
-    const a = s.account(o.account)
-    const rows = s.db
-      .prepare(
-        'SELECT DISTINCT j.value AS label FROM messages m,json_each(m.labels) j WHERE account_id=? AND deleted_at IS NULL AND (? IS NULL OR folder=?) ORDER BY label',
-      )
-      .all(a.id, o.folder ?? null, o.folder ?? null)
-    const unknownLabels = Number(
-      s.db
-        .prepare(
-          'SELECT count(*) n FROM messages WHERE account_id=? AND deleted_at IS NULL AND labels IS NULL AND (? IS NULL OR folder=?)',
-        )
-        .get(a.id, o.folder ?? null, o.folder ?? null)!.n,
-    )
-    return {
-      account: a.address,
-      labels: rows.map((x) => x.label),
-      source: 'cache',
-      unknownLabels,
-      complete: !unknownLabels,
-    }
+  if (op === 'flags' && (o.action === 'listLabels' || o.action === 'get')) {
+    if (submit || o.label) throw new MailError('INVALID_INPUT')
+    return cachedFlags(s, { action: o.action, account: o.account, refs: o.refs, folder: o.folder })
   }
   if (op === 'flags' && (!o.action || o.folder || o.action.endsWith('Label') !== !!o.label))
     throw new MailError('INVALID_INPUT')
@@ -222,17 +246,6 @@ export async function manage(s: Store, op: Op, input: unknown) {
     throw new MailError('INVALID_INPUT')
   const a = o.refs ? s.resolve(o.refs[0], o.account).account : s.account(o.account)
   const items = copies(s, a, o.refs ?? [])
-  if (op === 'flags' && action === 'get') {
-    if (submit) throw new MailError('INVALID_INPUT')
-    return {
-      account: a.address,
-      source: 'cache',
-      items: items.map(({ ref }) => {
-        const { seen, flagged, labels } = s.get(ref, a.address)
-        return { ref, seen, flagged, labels }
-      }),
-    }
-  }
   const c = connection(a)
   const token = s.claim(a)
   let writing = false

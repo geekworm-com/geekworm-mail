@@ -72,7 +72,7 @@
 
 在主窗口选中已保存的邮箱，点击 **检查连接** 可再次验证登录。点击 **编辑** 可更新设置。邮箱地址及服务器参数不变时，密码留空即可沿用已保存的密码。点击 **打开配置目录** 可找到 `config.json`。
 
-重启已注册的 AI 客户端，检查是否能看到十三个邮件工具。
+重启已注册的 AI 客户端。0.12.1 可发现 13 个邮件工具，0.13.0 可发现 17 个。
 
 ### 3. 多邮箱与命令行
 
@@ -119,6 +119,19 @@ geekworm-mail search CRC --account a@example.invalid
 | `mail_move` | `move` | 移动或恢复指定副本 |
 | `mail_delete` | `delete` | 移至回收站，禁止永久删除 |
 | `mail_folder` | `folder` | 列出、创建、重命名文件夹 |
+
+### 0.13.0 新增的本地只读工具
+
+以下四个入口复用现有 CLI 能力。它们只查询缓存，无法确认服务器上是否有新邮件。需要刷新时仍使用 `mail_search` 并指定 `latest=true`。
+
+| MCP 工具 | 对应 CLI | 功能 |
+| --- | --- | --- |
+| `mail_search_local` | `search` | 搜索、筛选和分页 |
+| `mail_stats_local` | `stats` | 按日期和分组统计 |
+| `mail_sync_status` | `sync status` | 查看同步进度和覆盖缺口 |
+| `mail_flags_get` | `flags get`、`flags listLabels` | 读取标记或列举标签 |
+
+升级后重连 MCP。旧会话若仍显示 13 个工具，请刷新工具列表。用 `geekworm-mail capabilities` 核对 apiVersion 1 和 toolSchemaVersion 2。审批策略由客户端决定。详见[工具发现说明](docs/MCP-DISCOVERY.md)。
 
 ## 数据与操作安全
 

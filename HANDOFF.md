@@ -1,8 +1,8 @@
 # Mac mini M4 开发交接
 
-## 0.13.0 开发版
+## 0.13.0 P6 发布准备
 
-P0～P4 已完成，详见[联调说明](docs/MCP-DISCOVERY.md)和[验收记录](docs/ACCEPTANCE.md)。本机开发入口为 `build/0.13.0-dev/macos/geekworm-mail.cjs`，用 Node 启动并指定独立目录。正式版仍为 0.12.1。未发布、未替换安装。P5 等待实际审批记录，再评估工具拆分。
+P0～P5 已完成，详见[联调说明](docs/MCP-DISCOVERY.md)和[验收记录](docs/ACCEPTANCE.md)。本机开发入口为 `build/0.13.0-p5/macos/geekworm-mail.cjs`，用 Node 启动并指定独立目录。正式版仍为 0.12.1。未发布、未替换安装。P5 清单版本为 2，共 17 个工具，第二轮联调通过，停止拆分。审批接入与会话工具自动刷新由 Codex LAN 负责。保留 build/0.13.0-dev 中的第一轮开发版。
 
 ## 0.12.1 接手入口
 

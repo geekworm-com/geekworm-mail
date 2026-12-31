@@ -226,7 +226,7 @@ try {
     JSON.parse((await client.callTool({ name: 'mail_' + name, arguments: args })).content[0].text)
   assert.deepEqual(
     (await client.listTools()).tools.map((t) => t.name).sort(),
-    ['accounts', 'delete', 'draft', 'flags', 'folder', 'get', 'media', 'move', 'search', 'send', 'stats', 'sync', 'thread'].map((n) => 'mail_' + n),
+    ['accounts', 'delete', 'draft', 'flags', 'flags_get', 'folder', 'get', 'media', 'move', 'search', 'search_local', 'send', 'stats', 'stats_local', 'sync', 'sync_status', 'thread'].map((n) => 'mail_' + n),
   )
   const hit = cli('search', 'CRC', '--account', b).data.items.find((i) => i.ref === rb)
   const got = await call('get', { ref: hit.ref })
@@ -315,7 +315,7 @@ writeFileSync(settings,filled.replace(token,token+'-new'))
 const portableClient = new Client({ name: 'setup-test', version: '1' })
 try {
   await portableClient.connect(new StdioClientTransport({ command: process.execPath, args: [app,'mcp'], env, cwd: root }))
-  assert.equal((await portableClient.listTools()).tools.length, 13)
+  assert.equal((await portableClient.listTools()).tools.length, 17)
   verifyStored(token + '-new')
 } finally {
   await portableClient.close()

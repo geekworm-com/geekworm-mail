@@ -32,3 +32,9 @@
 运行 `geekworm-mail capabilities` 查看功能。可在命令前加 `--data-dir <绝对路径>`，管理命令与 MCP 须使用同一目录。密码通过子进程私有标准输入提交，详见[账号接口](https://github.com/geekworm-com/geekworm-mail/blob/main/docs/ACCOUNT-API.md)。修改配置后下一次调用生效。升级后重连 MCP 并更新 Skill，保存服务器草稿改用 mail_draft。
 
 从 0.12.1 起，`geekworm-mail --data-dir <绝对路径> --mcp-config` 生成的启动参数保留指定目录。曾用旧版生成独立目录配置的用户请重新生成、核对参数并重连 MCP。
+
+## 升级至 0.13.0
+
+升级前退出正在使用邮件工具的客户端，保留原安装包并备份数据。已有账号无需重新添加。升级后重连 MCP，核对 `geekworm-mail capabilities` 返回 version 0.13.0、apiVersion 1、toolSchemaVersion 2。应发现 17 个工具。旧会话仍显示 13 个时请刷新工具列表或重新打开会话。
+
+本地搜索、统计、同步进度和标记查询分别使用 `mail_search_local`、`mail_stats_local`、`mail_sync_status`、`mail_flags_get`。这些入口只读缓存，原有工具和 CLI 命令保持兼容。需要拉取新邮件时使用 `mail_search` 并指定 latest=true。审批行为由客户端决定。

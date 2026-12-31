@@ -7,7 +7,7 @@
 | 可以直接告诉 AI | 对应工具 |
 | --- | --- |
 | 拉一下收件箱的新邮件，按时间倒序列出 | `mail_search`，开启 latest |
-| 只在已缓存的邮件中搜索 X1017 和 CRC | `mail_search` |
+| 只在已缓存的邮件中搜索 X1017 和 CRC | `mail_search_local` |
 | 展开第 2 封邮件，包含引用 | `mail_get` |
 | 查一下这封邮件的往来记录，看是否有人回复 | `mail_thread`，只能看到当前账号可见的记录 |
 | 把这封邮件的 PDF 保存到指定目录 | `mail_media` |
@@ -170,3 +170,10 @@ delete --submit ID --confirmed
 - 纯附件邮件可直接转发，默认包含原附件。回复仍需可引用正文。
 - 按标签搜索、列举标签或按标签分组时，范围内有标签未知的旧记录会返回 partial 和 unknownLabels。未知记录不作为标签命中，空标签数组表示已知无标签。
 - 清理附件或 EML 时，同一账号复用连接并按文件夹只读核验。停用、旧来源、已删除或无法完整验证的引用会保留对应文件。
+
+## 0.13.0 本地只读查询
+
+- 缓存搜索用 `mail_search_local`，统计用 `mail_stats_local`。沿用对应工具的筛选参数，省略 latest 字段。需要新邮件时使用原工具并明确指定 latest=true。
+- 同步进度用 `mail_sync_status`，可传 account 和 folder。手动同步和补录仍用 mail_sync。
+- 标记查询用 `mail_flags_get` 传 refs 数组。列出标签用 action=listLabels，可按 account 和 folder 限定。写入仍用 mail_flags。
+- 本地数据可能不完整，请检查覆盖范围。缓存索引缺失时需通过 CLI 单独维护，查询不会自动修复。CLI 命令不变。

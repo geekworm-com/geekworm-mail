@@ -72,7 +72,7 @@ Alternatively, run `start "" /wait ".\install.exe" --silent --register codex` in
 
 Select a saved mailbox and click **检查连接** (Check connection) to retest it, or **编辑** (Edit) to change its settings. Leave the password blank to reuse it if the address and server settings are unchanged. Click **打开配置目录** (Open configuration folder) to find `config.json`.
 
-Restart your registered AI client and check that all thirteen mail tools appear.
+Restart your registered AI client. Version 0.12.1 exposes 13 mail tools and 0.13.0 exposes 17.
 
 ### 3. Multiple accounts and CLI setup
 
@@ -119,6 +119,19 @@ geekworm-mail search CRC --account a@example.invalid
 | `mail_move` | `move` | Move or restore exact copies |
 | `mail_delete` | `delete` | Move to Trash only |
 | `mail_folder` | `folder` | List, create or rename folders |
+
+### Read-only tools added in 0.13.0
+
+These four tools query the local cache. Cached results may be incomplete. Use `mail_search` with `latest=true` to refresh mail from the server.
+
+| MCP tool | Equivalent CLI | Purpose |
+| --- | --- | --- |
+| `mail_search_local` | `search` | Search, filter and page through cached mail |
+| `mail_stats_local` | `stats` | Count messages by date and group |
+| `mail_sync_status` | `sync status` | Inspect sync progress and gaps |
+| `mail_flags_get` | `flags get`, `flags listLabels` | Read flags or list labels |
+
+Reconnect MCP after upgrading. Refresh the tool list if an older conversation still shows 13 tools. Run `geekworm-mail capabilities` to check for apiVersion 1 and toolSchemaVersion 2. Your client determines when approval is required.
 
 ## Data and safety
 

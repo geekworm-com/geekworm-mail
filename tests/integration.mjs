@@ -35,7 +35,7 @@ const ok = (...args) => {
   return o.data
 }
 assert.equal(run('relative', ['capabilities']).code, 'INVALID_DATA_DIRECTORY')
-assert.equal(ok(a, ['capabilities']).tools.length, 13)
+assert.equal(ok(a, ['capabilities']).tools.length, 17)
 assert.equal(ok(a, ['account', 'presets']).providers.length, 6)
 assert.deepEqual(ok(a, ['account', 'list']).accounts, [])
 assert.equal(run(a, ['account', 'test'], account).status, 'partial')

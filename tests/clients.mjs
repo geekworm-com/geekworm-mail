@@ -25,7 +25,7 @@ const doc = join(home, '产品 资料.pdf'),
 const { pdf, png } = await import('./samples.mjs')
 writeFileSync(doc, pdf())
 writeFileSync(img, png)
-const expected = ['accounts', 'delete', 'draft', 'flags', 'folder', 'get', 'media', 'move', 'search', 'send', 'stats', 'sync', 'thread'].map((n) => 'mail_' + n)
+const expected = ['accounts', 'delete', 'draft', 'flags', 'flags_get', 'folder', 'get', 'media', 'move', 'search', 'search_local', 'send', 'stats', 'stats_local', 'sync', 'sync_status', 'thread'].map((n) => 'mail_' + n)
 if (process.argv.includes('--workbuddy')) {
   const wb = 'C:/Program Files/WorkBuddy/resources/app.asar.unpacked/cli/dist/codebuddy-lite-wb.mjs'
   const cli = (...args) =>
@@ -55,7 +55,7 @@ if (process.argv.includes('--workbuddy')) {
     trace.includes('tools/list') &&
       trace.some((line) => line.split(',').sort().join() === expected.join()),
   )
-  console.log('PASS WorkBuddy bundled CLI thirteen tool discovery')
+  console.log('PASS WorkBuddy bundled CLI seventeen tool discovery')
 }
 if (process.argv.includes('--codex')) {
   execFileSync(process.execPath, [exe,'--register', 'codex'], opts)
@@ -85,7 +85,7 @@ if (process.argv.includes('--codex')) {
           continue
         }
         assert.deepEqual(Object.keys(srv.tools).sort(), expected)
-        console.log('PASS Codex app-server thirteen tool discovery')
+        console.log('PASS Codex app-server seventeen tool discovery')
         send(3, 'thread/start', { ephemeral: true, cwd: home })
       }
       if (m.id === 3) threadId = m.result.thread.id

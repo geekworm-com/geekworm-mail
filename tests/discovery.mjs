@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -58,6 +58,7 @@ assert.deepEqual(cap.features, {
   statistics: true,
   drafts: true,
   forward: true,
+  localReadTools: true,
   toolAnnotations: true,
   toolSchemaHash: true,
 })
@@ -79,7 +80,13 @@ const call = async (op, args = {}) =>
   JSON.parse((await client.callTool({ name: 'mail_' + op, arguments: args })).content[0].text)
 try {
   const { tools } = await client.listTools()
-  assert.equal(tools.length, 13)
+  const added = ['search_local', 'stats_local', 'sync_status', 'flags_get']
+  assert.equal(tools.length, 17)
+  const originalTools = tools.filter((t) => !added.includes(t.name.slice(5)))
+  assert.equal(
+    digest(originalTools),
+    'sha256:6f439b8482a66979e4fbc19872921368f076ec54d731e948595d515849b5571a',
+  )
   assert.deepEqual(
     tools.map((t) => t.name),
     cap.tools,
@@ -88,12 +95,13 @@ try {
     [...cap.tools].sort(),
     cap.commands
       .filter((c) => !['account', 'cache', 'capabilities', 'doctor'].includes(c))
-      .concat('accounts')
+      .concat('accounts', added)
       .map((n) => 'mail_' + n)
       .sort(),
   )
   for (const { name, annotations } of tools) {
-    const local = ['mail_accounts', 'mail_get', 'mail_thread'].includes(name)
+    const local =
+      added.includes(name.slice(5)) || ['mail_accounts', 'mail_get', 'mail_thread'].includes(name)
     const media = name === 'mail_media'
     assert.deepEqual(
       annotations,
@@ -106,7 +114,7 @@ try {
   assert.equal(digest(tools), cap.toolSchemaHash)
   assert.deepEqual(
     [cap.toolSchemaVersion, cap.toolSchemaHash],
-    [1, 'sha256:6f439b8482a66979e4fbc19872921368f076ec54d731e948595d515849b5571a'],
+    [2, 'sha256:bee915d7b1f9f480adea2fb24d9f7eb291e2d2d21d62c9fa5273d881e5a5b009'],
   )
   assert.equal(digest(normalize(tools).reverse()), cap.toolSchemaHash)
   for (const field of ['description', 'annotations', 'name', 'inputSchema', 'outputSchema']) {
@@ -116,10 +124,27 @@ try {
   }
   assert.deepEqual((await call('accounts')).data.accounts, [])
   assert(!existsSync(dbPath) && !existsSync(file))
-  console.log('PASS A40 capabilities, 13 annotations, schema version and wire digest')
+  console.log('PASS A40 capabilities, 17 annotations, schema version and wire digest')
   const endpoint = { host: '127.0.0.1', port: 1, security: 'ssl' }
   const email = 'local@example.invalid'
   cli(dir, ['account', 'add', '--stdin'], { email, imap: endpoint, smtp: endpoint })
+  const files = () => readdirSync(dir, { recursive: true }).sort()
+  const initial = files()
+  for (const op of added) {
+    const query = op === 'flags_get' ? { action: 'listLabels' } : {}
+    assert.equal((await call(op, query)).status, 'ok')
+  }
+  assert.deepEqual(files(), initial)
+  for (const [op, args] of [
+    ['search_local', { latest: true }],
+    ['stats_local', { latest: true }],
+    ['sync_status', { mode: 'incremental' }],
+    ['flags_get', { action: 'markRead', refs: ['any'] }],
+    ['flags_get', { mode: 'submit', confirmed: true }],
+  ]) {
+    const result = await client.callTool({ name: 'mail_' + op, arguments: args })
+    assert.equal(result.isError, true, op)
+  }
   const db = new DatabaseSync(dbPath)
   try {
     const { id, db_id } = db.prepare('SELECT * FROM accounts').get()
@@ -128,6 +153,8 @@ try {
     db.prepare(
       `INSERT INTO messages(record_id,account_id,folder,uid_validity,uid,mail_key,message_id,in_reply_to,refs,from_addr,sender,to_addr,cc,reply_to,subject,received_at,body,html,headers,seen,flagged,synced_at) VALUES(?,?,'INBOX',1,1,'<m@x.invalid>','<m@x.invalid>','','','','','','','','sample','2026-01-01','test','','',0,0,'2026-01-01')`,
     ).run(record, id)
+    db.prepare('UPDATE messages SET labels=?,flagged=1,priority=NULL,body_preview=body').run('["work"]')
+    db.exec('INSERT INTO search_index(rowid,subject,body) SELECT id,subject,body FROM messages')
     const config = JSON.parse(readFileSync(file))
     const change = (patch) =>
       writeFileSync(file, JSON.stringify({ accounts: [{ ...config.accounts[0], ...patch }] }))
@@ -142,9 +169,26 @@ try {
       assert.equal(summary.name, '未导入')
       assert.equal((await call('get', { ref })).data.body, 'test')
       assert.equal((await call('thread', { ref })).data.items[0].ref, ref)
+      const hit = await call('search_local', { query: 'sample', label: 'work' })
+      assert.equal(hit.data.items[0].ref, ref)
+      assert.equal(hit.data.cacheOnly, true)
+      assert.deepEqual((await call('stats_local', { groupBy: 'label' })).data.groups, { work: 1 })
+      assert.equal((await call('sync_status', { account: email })).data.account, email)
+      assert.deepEqual((await call('flags_get', { refs: [ref] })).data.items, [
+        { ref, seen: false, flagged: true, labels: ['work'] },
+      ])
+      assert.deepEqual(
+        (await call('flags_get', { action: 'listLabels', folder: 'INBOX' })).data.labels,
+        ['work'],
+      )
       assert(original.equals(readFileSync(file)))
       for (const patch of [{ enabled: false }, { imap: { ...endpoint, port: 2 } }]) {
         change(patch)
+        for (const op of added) {
+          const args = op === 'flags_get' ? { action: 'listLabels' } : {}
+          assert.equal((await call(op, args)).status, 'error')
+        }
+        assert.equal((await call('flags_get', { refs: [ref] })).code, 'INVALID_REF')
         for (const op of ['get', 'thread']) assert.equal((await call(op, { ref })).code, 'INVALID_REF')
       }
     } finally {
@@ -152,6 +196,13 @@ try {
     }
     assert.equal(version(), before)
     change({})
+    db.exec('DROP TABLE search_index')
+    assert.equal((await call('search_local', { query: 'sample' })).code, 'CACHE_INDEX_REPAIR_REQUIRED')
+    assert.equal(db.prepare("SELECT 1 FROM sqlite_master WHERE name='search_index'").get(), undefined)
+    assert.equal((await call('search_local', { query: 'sa' })).data.total, 1)
+    console.log(
+      'PASS P5 local-only tools, frozen cache, no repair, input rejection and v1 tool compatibility',
+    )
     db.exec('ALTER TABLE messages DROP COLUMN labels')
     for (const op of ['get', 'thread'])
       assert.equal((await call(op, { ref })).code, 'CACHE_UPGRADE_REQUIRED')

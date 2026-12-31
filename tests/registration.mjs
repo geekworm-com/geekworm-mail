@@ -106,7 +106,7 @@ execFileSync(harness, [setupTest], { stdio: 'inherit', windowsHide: true, env: {
   try {
     await probe.connect(transport,{timeout:10000})
     pid=transport.pid
-    assert.equal((await probe.listTools()).tools.length,13)
+    assert.equal((await probe.listTools()).tools.length,17)
   } finally {await probe.close()}
   const scopedDir = join(home, '邮箱 A')
   const scoped = JSON.parse(execFileSync(join(runtimeDir+'-updated','node.exe'),

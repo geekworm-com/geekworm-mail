@@ -328,7 +328,7 @@ try {
     const peer = new Client({ name: 'concurrent-reader', version: '1' })
     try {
       await peer.connect(new StdioClientTransport({ command: exe, args: [...prefix, 'mcp'], env, cwd: root }))
-      assert.equal((await peer.listTools()).tools.length, 13)
+      assert.equal((await peer.listTools()).tools.length, 17)
       const [status, local, first, second] = await Promise.all([
         call('sync', { mode: 'status' }), find(), call('search', { query: 'CRC' }),
         peer.callTool({ name: 'mail_search', arguments: { query: 'CRC' } }),
@@ -336,7 +336,14 @@ try {
       assert.equal(status.data.folders.INBOX.validity, 11)
       assert.deepEqual(first.data.items, local)
       assert.deepEqual(JSON.parse(second.content[0].text).data.items, local)
+      assert.deepEqual(await call('search_local',{query:'CRC'}),first)
+      assert.deepEqual(await call('stats_local',{}),await call('stats',{}))
+      assert.deepEqual(await call('sync_status',{folder:'INBOX'}),await call('sync',{mode:'status',folder:'INBOX'}))
+      assert.deepEqual(await call('flags_get',{action:'listLabels'}),await call('flags',{action:'listLabels'}))
+      const refs=[local[0].ref]
+      assert.deepEqual(await call('flags_get',{refs}),await call('flags',{action:'get',refs}))
       assert.equal(traffic, baseline)
+      console.log('PASS P5 offline parity and zero IMAP connections')
       console.log('PASS CLI and two MCP sessions return identical cached results without IMAP')
     } finally {
       await peer.close()

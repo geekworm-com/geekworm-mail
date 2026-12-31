@@ -3,6 +3,8 @@ import { state, acquire, State, Flags } from './progress'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
+import { lstatSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 import { dataRoot } from './local'
 import { address, configuration, MailError, mailKey, message, Config } from './model'
 
@@ -89,17 +91,55 @@ export function sameSource(account: Account, cfg: Config) {
     archiveKey(account.address, JSON.parse(account.settings).imap) === archiveKey(cfg.address, cfg.imap)
   )
 }
+// SQLite can create -wal and -shm even with SQLITE_OPEN_READONLY. Only use
+// immutable access for a checkpointed file. Discard the result on any race
+// with a writer. Active WAL readers use SQLite's normal snapshot and locks.
+function readTarget(path: string) {
+  const stat = (suffix: string) => lstatSync(path + suffix, { bigint: true, throwIfNoEntry: false })
+  const wal = stat('-wal'),
+    shm = stat('-shm')
+  if (wal && shm) {
+    if (!wal.isFile() || !shm.isFile()) throw new MailError('INVALID_DATA_DIRECTORY')
+    return { path }
+  }
+  if (wal || shm || stat('-journal')) throw new MailError('CACHE_BUSY')
+  const before = stat('')
+  if (!before) throw new MailError('CACHE_NOT_INITIALIZED')
+  return {
+    path: pathToFileURL(path).href + '?mode=ro&immutable=1',
+    verify: () => {
+      const after = stat('')
+      if (
+        !after ||
+        before.ino !== after.ino ||
+        before.ctimeNs !== after.ctimeNs ||
+        before.mtimeNs !== after.mtimeNs ||
+        before.size !== after.size ||
+        stat('-wal') ||
+        stat('-journal')
+      )
+        throw new MailError('CACHE_BUSY')
+    },
+  }
+}
 export class Store {
+  private readonly verifySnapshot?: () => void
   readonly db: DatabaseSync
+  get readOnly() {
+    return this.readScope !== undefined
+  }
   constructor(private readonly readScope?: Config[]) {
     const readOnly = readScope !== undefined
-    this.db = new DatabaseSync(join(dataRoot(readOnly), 'mail.sqlite'), { timeout: 5000, readOnly })
+    const path = join(dataRoot(readOnly), 'mail.sqlite')
+    const target = readOnly ? readTarget(path) : { path }
+    this.verifySnapshot = target.verify
+    this.db = new DatabaseSync(target.path, { timeout: 5000, readOnly })
     try {
       this.db.exec('PRAGMA foreign_keys=ON')
       const version = () => this.db.prepare('PRAGMA user_version').get()!.user_version
       if (readOnly) {
         if (version() !== 1) throw new MailError('INCOMPATIBLE_DATABASE')
-        this.db.exec('BEGIN')
+        this.db.exec('PRAGMA query_only=ON; PRAGMA temp_store=MEMORY; BEGIN')
         return
       }
       if (version() === 0)
@@ -142,6 +182,7 @@ export class Store {
   }
   close() {
     this.db.close()
+    this.verifySnapshot?.()
   }
   write<T>(action: () => T) {
     this.db.exec('BEGIN IMMEDIATE')
@@ -219,6 +260,22 @@ export class Store {
       }))
   }
   account(email?: string) {
+    // Resolve the default from today's config, never from a stale DB snapshot.
+    if (this.readScope) {
+      const scope = this.readScope
+      const cfg = email
+        ? scope.find((c) => c.address === address.parse(email))
+        : scope.length === 1
+          ? scope[0]
+          : scope.find((c) => c.default)
+      if (!cfg)
+        throw new MailError(
+          email ? 'ACCOUNT_NOT_CONFIGURED' : scope.length ? 'SELECT_ACCOUNT' : 'NO_ACCOUNTS',
+        )
+      const a = accountBy(this.db, cfg.address)
+      if (!sameSource(a, cfg)) throw new MailError('ACCOUNT_NOT_CONFIGURED')
+      return a
+    }
     return accountBy(this.db, email)
   }
   requireMessageFields() {

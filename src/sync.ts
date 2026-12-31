@@ -19,8 +19,12 @@ export const syncSchema = z
   .strict()
 type Request = z.output<typeof syncSchema>
 const date = (ms: number) => new Date(ms).toISOString().slice(0, 10)
-export function status(a: Account) {
+export function status(a: Account, folder?: string) {
   const { lease, ...summary } = state(a.sync_state)
+  if (folder)
+    summary.folders = Object.fromEntries(
+      Object.entries(summary.folders).filter(([name]) => name === folder),
+    )
   return { account: a.address, busy: (lease?.expires ?? 0) > Date.now(), ...summary }
 }
 export function allowed(f: ListResponse, c: Config) {
@@ -215,14 +219,7 @@ export async function synchronize(store: Store, req: Request, connect = connecti
       : !!(req.from || req.until)
   )
     throw new MailError('INVALID_RANGE')
-  if (req.mode === 'status') {
-    const summary = status(a)
-    if (req.folder)
-      summary.folders = Object.fromEntries(
-        Object.entries(summary.folders).filter(([name]) => name === req.folder),
-      )
-    return summary
-  }
+  if (req.mode === 'status') return status(a, req.folder)
   const cfg = JSON.parse(a.settings) as Config
   const now = Date.now()
   const range = {

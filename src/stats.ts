@@ -13,8 +13,8 @@ export const statsSchema = searchSchema
     groupBy: z.enum(['folder', 'label', 'sender', 'domain']).optional(),
   })
   .strict()
-export async function stats(s: Store, input: unknown) {
-  const req = statsSchema.parse(input)
+export const localStatsSchema = statsSchema.omit({ latest: true })
+function filtersFor(req: z.output<typeof statsSchema>) {
   if (req.today) {
     if (req.from || req.until) throw new MailError('INVALID_RANGE')
     const day = new Date()
@@ -27,14 +27,30 @@ export async function stats(s: Store, input: unknown) {
   delete filters.today
   const o = searchSchema.parse(filters)
   const { from, until } = interval(o)
+  return { groupBy, o, from, until }
+}
+export function localStats(s: Store, input: unknown) {
+  return aggregate(s, filtersFor(localStatsSchema.parse(input)))
+}
+export async function stats(s: Store, input: unknown) {
+  const filters = filtersFor(statsSchema.parse(input))
+  const { o } = filters
   const owner = s.account(o.account)
+  o.account = owner.address
   const sync = o.latest
     ? await synchronize(
         s,
         syncSchema.parse({ account: owner.address, folder: o.folder, mode: 'incremental' }),
       )
     : undefined
-  const a = s.account(owner.address)
+  return aggregate(s, filters, sync)
+}
+function aggregate(
+  s: Store,
+  { groupBy, o, from, until }: ReturnType<typeof filtersFor>,
+  sync?: Awaited<ReturnType<typeof synchronize>>,
+) {
+  const a = s.account(o.account)
   const { folders, gaps } = coverage(a, o)
   const progress = state(a.sync_state).folders
   const scope = new Set(folders)

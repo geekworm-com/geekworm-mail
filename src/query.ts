@@ -209,6 +209,7 @@ export function search(s: Store, o: z.output<typeof searchSchema>, ok = true) {
   const words = [o.query?.trim() || '', ...(o.keywords ?? [])].filter(Boolean)
   const scope = JSON.stringify(o.folder ?? null)
   const track =
+    !s.readOnly &&
     o.latest &&
     !words.length &&
     !from &&
@@ -297,6 +298,7 @@ export function search(s: Store, o: z.output<typeof searchSchema>, ok = true) {
       !(failure.errcode === 267 || /no such table: (?:main\.)?search_index\b/.test(failure.message))
     )
       throw err
+    if (s.readOnly) throw new MailError('CACHE_INDEX_REPAIR_REQUIRED')
     s.repairIndex()
     indexRebuilt = true
     rows = lookup()
