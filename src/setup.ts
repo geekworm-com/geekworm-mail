@@ -17,11 +17,15 @@ function failure(e: unknown) {
   return 'CONNECTION_FAILED'
 }
 
-export async function check(email?: string) {
+export async function check(email?: string, allowDisabled = false) {
   const s = new Store()
   let owners: Account[]
   try {
-    owners = email ? [s.account(address.parse(email))] : s.accounts().map((a) => s.account(a.address))
+    if (email) {
+      const owner = allowDisabled ? s.configured(email) : s.account(address.parse(email))
+      if (!owner) throw new MailError('ACCOUNT_NOT_CONFIGURED')
+      owners = [owner]
+    } else owners = s.accounts().map((a) => s.account(a.address))
     if (!owners.length) throw new MailError('NO_ACCOUNTS')
   } finally {
     s.close()
@@ -81,8 +85,7 @@ const hints: Record<string, string> = {
   UNSUPPORTED_CODEX_CONFIG:
     '无法安全修改此格式的 config.toml。请在 Codex 的 MCP 设置中手动管理 geekworm_mail。',
   UNSUPPORTED_CLIENT_CONFIG: '无法在保留其他配置的同时修改此文件。请在客户端手动管理 geekworm_mail。',
-  UNSAFE_INSTALL_LOCATION:
-    '无法确认安装目录。请保留程序原文件名，把完整发布包解压到专用目录后再操作。',
+  UNSAFE_INSTALL_LOCATION: '无法确认安装目录。请保留程序原文件名，把完整发布包解压到专用目录后再操作。',
   PATH_CHECK_FAILED:
     '无法读取或更新用户 PATH。请检查 Windows 用户环境变量及临时目录写入权限，再用 geekworm-mail --status 核对状态。',
   NO_ACCOUNTS:
@@ -123,10 +126,13 @@ export function explain(code: string, command?: string) {
   if (process.platform === 'darwin') {
     const mac: Record<string, string> = {
       UNSAFE_INSTALL_LOCATION: '请通过 ~/.local/bin/geekworm-mail 卸载，并核对安装目录的所有者和类型。',
-      INSTALL_CONFLICT: '安装文件已更改或存在同名文件。请核对 ~/.local/bin/geekworm-mail 和 ~/.local/share/geekworm-mail，保留个人文件后再试。',
-      UNINSTALL_PREVIEW_REQUIRED: '请先运行 geekworm-mail --uninstall 查看最新清单，再加 --confirmed 确认。',
+      INSTALL_CONFLICT:
+        '安装文件已更改或存在同名文件。请核对 ~/.local/bin/geekworm-mail 和 ~/.local/share/geekworm-mail，保留个人文件后再试。',
+      UNINSTALL_PREVIEW_REQUIRED:
+        '请先运行 geekworm-mail --uninstall 查看最新清单，再加 --confirmed 确认。',
       INVALID_CODEX_HOME: '请将 CODEX_HOME 设置为绝对路径。',
-      NO_ACCOUNTS: '请在 ~/Library/Application Support/Geekworm Mail/config.json 中填写邮箱，再运行 --credential <邮箱> set。',
+      NO_ACCOUNTS:
+        '请在 ~/Library/Application Support/Geekworm Mail/config.json 中填写邮箱，再运行 --credential <邮箱> set。',
       ACCOUNT_NOT_CONFIGURED: '未找到指定邮箱，请核对 config.json 中的 email。',
       CONFIG_MISSING: '找不到 config.json，请运行 geekworm-mail --init。',
       CONFIG_CHANGED: '配置已变化，请重新读取 config.json。',

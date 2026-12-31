@@ -1,6 +1,6 @@
 # Geekworm Mail 快速安装
 
-适用于 Geekworm Mail 0.12.0，Windows x64，.NET Framework 4.x。完整解压 `install.exe`、`geekworm-mail.cmd`、`geekworm-mail.cjs` 和 `INSTALL.md` 到同一目录。无需运行 npm install，也无需 PowerShell。
+适用于 Geekworm Mail 0.12.1，Windows x64，.NET Framework 4.x。完整解压 `install.exe`、`geekworm-mail.cmd`、`geekworm-mail.cjs` 和 `INSTALL.md` 到同一目录。无需运行 npm install，也无需 PowerShell。
 
 从 0.10.4 起，程序自动处理部分 Foxmail 邮件中声明为 UTF-8 的纯文本和 HTML 正文里的 CESU-8 代理对。无需配置。升级不会重写已缓存的正文，也无法从已保存的替换字符（�）推断原文。
 
@@ -216,3 +216,5 @@ geekworm-mail search --account a@example.com --latest
 ## 0.12.0 程序接入
 
 运行 `geekworm-mail capabilities` 查看功能。可在命令前加 `--data-dir <绝对路径>`，管理命令与 MCP 须使用同一目录。密码通过子进程私有标准输入提交，详见[账号接口](https://github.com/geekworm-com/geekworm-mail/blob/main/docs/ACCOUNT-API.md)。修改配置后下一次调用生效。升级后重连 MCP 并更新 Skill，保存服务器草稿改用 mail_draft。
+
+从 0.12.1 起，`geekworm-mail --data-dir <绝对路径> --mcp-config` 生成的启动参数保留指定目录。曾用旧版生成独立目录配置的用户请重新生成、核对参数并重连 MCP。

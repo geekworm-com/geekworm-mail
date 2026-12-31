@@ -244,7 +244,10 @@ export function search(s: Store, o: z.output<typeof searchSchema>, ok = true) {
   add("instr(lower(to_addr||', '||cc),lower(?))", o.recipient)
   add("instr(lower(coalesce(nullif(reply_to,''),from_addr)),lower(?))", o.replyTo)
   add('seen=?', o.unread === undefined ? undefined : +!o.unread)
-  add('EXISTS(SELECT 1 FROM json_each(labels) WHERE value=? COLLATE NOCASE)', o.label)
+  add(
+    '(labels IS NULL OR EXISTS(SELECT 1 FROM json_each(labels) WHERE value=? COLLATE NOCASE))',
+    o.label,
+  )
   add('flagged=?', o.flagged === undefined ? undefined : +o.flagged)
   add(
     'EXISTS(SELECT 1 FROM attachments WHERE message_row=messages.id)=?',
@@ -298,6 +301,9 @@ export function search(s: Store, o: z.output<typeof searchSchema>, ok = true) {
     indexRebuilt = true
     rows = lookup()
   }
+  // Count unknowns inside the same filtered scope, but never return them as matches.
+  const unknownLabels = o.label ? rows.filter((r) => r.labels === null).length : 0
+  if (unknownLabels) rows = rows.filter((r) => r.labels !== null)
   const info = paginate(p, o.limit, rows)
   const items = pageItems(s, a, rows.slice(p.offset, p.offset + o.limit))
   const { folders, gaps } = coverage(a, o)
@@ -339,11 +345,13 @@ export function search(s: Store, o: z.output<typeof searchSchema>, ok = true) {
     },
     scope: 'cached',
     gaps,
+    ...(o.label ? { unknownLabels } : {}),
     coverageKnown:
+      !unknownLabels &&
       !!folders.length &&
       !gaps.length &&
       folders.every((f) => progress[f]?.lastSuccess && !progress[f]?.pending && !progress[f]?.error),
-    complete: p.ok && (!(o.from || o.until) || (folders.length > 0 && !gaps.length)),
+    complete: !unknownLabels && p.ok && (!(o.from || o.until) || (folders.length > 0 && !gaps.length)),
   }
 }
 

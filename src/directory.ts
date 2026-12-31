@@ -35,3 +35,5 @@ export const customRoot = (() => {
     process.exit(1)
   }
 })()
+
+export const dataArgs = customRoot ? ['--data-dir', customRoot] : []

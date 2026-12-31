@@ -162,3 +162,11 @@ delete --submit ID --confirmed
 - `draft list`、`draft get REF`、`draft update REF --json changes.json`、`draft delete REF` 均使用草稿引用。写入须确认。MCP 用 mail_draft，action 为 list/get/create/update/delete，account 和草稿 ref 在顶层，create/update 把邮件字段放进 message，回复类型及原信 ref 在 message 内。更新保留原附件，新附件追加。删除移至回收站。发送用 mail_send 的 action=fromDraft 和最新 ref 重新预览。
 - 转发预览示例 `{"action":"forward","ref":"原信引用","to":["user@example.invalid"],"body":"请协助核对","includeAttachments":true}`。默认含普通附件，改为 false 可排除。仅在任务已授权的邮件、收件人和内容范围内允许自动核对预览并提交。服务器结果未知时先核实。
 - `doctor` 默认离线，--online 追加登录检查。`cache status`、`cache usage`、`cache verify`、`cache rebuild-index` 分别查看概况、空间、完整性或重建索引。清理先用 `cache clean-attachments --older-than 90d` 或 `cache clean-eml`，可选 --account。核对后用同一子命令追加 `--submit ID --confirmed`，提交时在线检查可恢复性，无法核实则保留。只处理本地缓存，不删除服务器邮件。
+
+## 0.12.1 使用说明
+
+- 独立目录请重新生成 `--mcp-config` 并重连，确认 args 中含有 `--data-dir` 及指定路径。停用账号可显式验连和改密，仍不能收发邮件。
+- 更换 IMAP 主机、端口或连接方式后使用独立缓存。切回原服务器可继续原同步进度。只改密码或 SMTP 不影响缓存。
+- 纯附件邮件可直接转发，默认包含原附件。回复仍需可引用正文。
+- 按标签搜索、列举标签或按标签分组时，范围内有标签未知的旧记录会返回 partial 和 unknownLabels。未知记录不作为标签命中，空标签数组表示已知无标签。
+- 清理附件或 EML 时，同一账号复用连接并按文件夹只读核验。停用、旧来源、已删除或无法完整验证的引用会保留对应文件。

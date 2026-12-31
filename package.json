@@ -1,14 +1,14 @@
 {
   "name": "geekworm-mail",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "scripts": {
     "build": "node packaging/run.cjs build",
     "test": "node packaging/run.cjs test",
     "build:windows": "tsc --noEmit && node packaging/build.cjs",
-    "test:windows": "npm run build:windows && node tests/runtime.mjs && node tests/coverage.mjs && node tests/integration.mjs && node tests/registration.mjs && node tests/settings.mjs && node tests/run.mjs && node tests/sync.mjs",
+    "test:windows": "npm run build:windows && node tests/runtime.mjs && node tests/coverage.mjs && node tests/integration.mjs && node tests/stats-cache.mjs && node tests/registration.mjs && node tests/settings.mjs && node tests/run.mjs && node tests/sync.mjs",
     "build:macos": "tsc --noEmit -p tsconfig.macos.json && node packaging/build.cjs macos",
     "package:macos": "npm run test:macos && node packaging/package-macos.cjs",
-    "test:macos": "npm run build:macos && node tests/runtime.mjs && node tests/coverage.mjs && node tests/integration.mjs && node tests/macos.mjs && node tests/install-macos.mjs && node tests/sync.mjs"
+    "test:macos": "npm run build:macos && node tests/runtime.mjs && node tests/coverage.mjs && node tests/integration.mjs && node tests/stats-cache.mjs && node tests/macos.mjs && node tests/install-macos.mjs && node tests/sync.mjs"
   },
   "type": "commonjs",
   "devDependencies": {

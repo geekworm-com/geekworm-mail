@@ -254,7 +254,7 @@ async function compose(s: Store, d: Draft, id: string, edit?: Edit) {
   if (d.quote && !r) throw new MailError('INVALID_REF')
   const quote =
     r && d.ref && d.quote !== false
-      ? await originalQuote(s, d.ref, r, id, html !== undefined, warnings)
+      ? await originalQuote(s, d.ref, r, id, html !== undefined, warnings, forward)
       : undefined
   let text = html === undefined ? body : plainAlternative(html)
   if (quote) {

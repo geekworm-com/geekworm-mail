@@ -373,7 +373,7 @@ try {
   console.log('PASS new-list boundary survives concurrent sync and resumes without skipping arrivals')
   await (
     await import('./features.mjs')
-  ).features({ root, exe, prefix, env, Store, saveSecret, cli, email, account, ca })
+  ).features({ root, exe, prefix, env, Store, saveSecret, cli, email, account, ca,traffic:()=>traffic })
   delete env.NODE_EXTRA_CA_CERTS
   const untrusted = await sync()
   assert.equal(untrusted.status, 'partial')

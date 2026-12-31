@@ -410,10 +410,12 @@ internal static class Install
     }
 
     // Stable stdio entry point for versioned WorkBuddy installations.
-    static int LaunchMcp(string folder) {
+    static int LaunchMcp(string folder, string dataDir) {
         var runtime=Detect(Locations());
         if(runtime.code!="OK") { Console.Error.WriteLine(runtime.message); return 1; }
-        var info=StartNode(runtime.node.path,folder,"mcp");
+        if(dataDir!=null && (String.IsNullOrWhiteSpace(dataDir) || dataDir.IndexOf('"')>=0 || !Path.IsPathRooted(dataDir))) return 2;
+        string args=dataDir==null ? "mcp" : "--data-dir \""+dataDir.TrimEnd('\\','/')+"\" mcp";
+        var info=StartNode(runtime.node.path,folder,args);
         // Redirect only diagnostics so the server inherits the client's stdin/stdout pipes directly.
         info.RedirectStandardError=true;
         using(var child=Process.Start(info)) {
@@ -463,8 +465,9 @@ internal static class Install
 
     internal static int Run(string[] args, string baseDir, Action<object, string, RegistryValueKind> writePath, string menuRoot)
     {
-        if (args.Length==1 && args[0]=="--mcp") {
-            try { return LaunchMcp(baseDir); }
+        if (args.Length>0 && args[0]=="--mcp") {
+            if(args.Length!=1 && !(args.Length==3 && args[1]=="--data-dir")) return 2;
+            try { return LaunchMcp(baseDir,args.Length==3?args[2]:null); }
             catch(Exception) { Console.Error.WriteLine("MCP_START_FAILED"); return 1; }
         }
         bool silent = args.Length > 0 && args[0] == "--silent";

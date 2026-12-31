@@ -30,3 +30,5 @@
 ## 0.12.0 程序接入
 
 运行 `geekworm-mail capabilities` 查看功能。可在命令前加 `--data-dir <绝对路径>`，管理命令与 MCP 须使用同一目录。密码通过子进程私有标准输入提交，详见[账号接口](https://github.com/geekworm-com/geekworm-mail/blob/main/docs/ACCOUNT-API.md)。修改配置后下一次调用生效。升级后重连 MCP 并更新 Skill，保存服务器草稿改用 mail_draft。
+
+从 0.12.1 起，`geekworm-mail --data-dir <绝对路径> --mcp-config` 生成的启动参数保留指定目录。曾用旧版生成独立目录配置的用户请重新生成、核对参数并重连 MCP。

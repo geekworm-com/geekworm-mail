@@ -74,6 +74,8 @@ export async function doctor(args: string[]) {
   return { complete, checks }
 }
 type Item = {
+  owner: string
+  active: number
   address: string
   folder: string
   uid: number
@@ -88,7 +90,7 @@ function inventory(s: Store) {
   const files = new Map<string, Item[]>()
   for (const row of s.db
     .prepare(
-      `SELECT a.address,m.folder,m.uid,m.uid_validity validity,m.deleted_at IS NOT NULL deleted,
+      `SELECT a.id owner,a.active,a.address,m.folder,m.uid,m.uid_validity validity,m.deleted_at IS NOT NULL deleted,
  m.record_id record,t.sha256 name,t.part,t.size FROM messages m JOIN accounts a ON a.id=m.account_id
  LEFT JOIN attachments t ON t.message_row=m.id ORDER BY m.id,t.id`,
     )
@@ -115,26 +117,16 @@ function fingerprint(name: string) {
   const f = lstatSync(pathOf(name), { throwIfNoEntry: false })
   return f?.isFile() && f.nlink === 1 ? { size: f.size, mtime: f.mtimeMs, ino: f.ino } : undefined
 }
-async function recoverable(s: Store, item: Item) {
-  if (item.deleted) return false
-  const c = connection(s.account(item.address))
-  try {
-    await c.connect()
-    const box = await c.mailboxOpen(item.folder, { readOnly: true })
-    if (!box.readOnly || box.path !== item.folder || Number(box.uidValidity) !== item.validity)
-      return false
-    const obj = await c.fetchOne(
-      String(item.uid),
-      { uid: true, flags: true, size: true, bodyStructure: true },
-      { uid: true },
-    )
-    if (!obj || obj.uid !== item.uid || !obj.flags || obj.flags.has('\\Deleted')) return false
-    if (item.part === 'eml') return obj.size === fingerprint(item.name)?.size
-    const part = obj.bodyStructure && find(obj.bodyStructure, item.part)
-    return !!part && part.size === item.size
-  } finally {
-    c.close()
-  }
+async function recoverable(c: ReturnType<typeof connection>, item: Item) {
+  const obj = await c.fetchOne(
+    String(item.uid),
+    { uid: true, flags: true, size: true, bodyStructure: true },
+    { uid: true },
+  )
+  if (!obj || obj.uid !== item.uid || !obj.flags || obj.flags.has('\\Deleted')) return false
+  if (item.part === 'eml') return obj.size === fingerprint(item.name)?.size
+  const part = obj.bodyStructure && find(obj.bodyStructure, item.part)
+  return !!part && part.size === item.size
 }
 const planSchema = z.object({
   action: z.enum(['clean-attachments', 'clean-eml']),
@@ -156,7 +148,7 @@ function candidates(s: Store, plan: z.output<typeof planSchema>) {
     const f = fingerprint(name)
     if (!f || f.mtime > plan.before || (plan.email && !items.some((x) => x.address === plan.email)))
       continue
-    if (items.some((x) => x.deleted || (plan.email && x.address !== plan.email))) {
+    if (items.some((x) => !x.active || x.deleted || (plan.email && x.address !== plan.email))) {
       skipped++
       continue
     }
@@ -202,7 +194,7 @@ async function clean(s: Store, action: string, args: string[]) {
       count: entries.length,
       estimatedBytes: bytes,
       skipped,
-      reason: 'shared or deleted',
+      reason: 'shared, inactive or deleted',
       requiresOnlineCheck: true,
     }
   }
@@ -214,20 +206,44 @@ async function clean(s: Store, action: string, args: string[]) {
     throw new MailError('INVALID_PREVIEW')
   unlinkSync(path)
   const files = inventory(s)
-  const allowed = new Set<string>()
+  const groups = new Map<string, Map<string, Item[]>>()
+  const verified = new Map<string, number>()
   for (const entry of plan.entries) {
     const items = files.get(entry.name)
     if (!items || JSON.stringify([fingerprint(entry.name), items]) !== entry.stamp) continue
+    for (const item of items) {
+      const folders = groups.get(item.address) ?? new Map<string, Item[]>()
+      groups.set(item.address, folders)
+      const batch = folders.get(item.folder) ?? []
+      batch.push(item)
+      folders.set(item.folder, batch)
+    }
+  }
+  for (const [email, folders] of groups) {
+    if (plan.expires <= Date.now()) break
+    let c: ReturnType<typeof connection> | undefined
     try {
-      let ok = true
-      for (const item of items)
-        if (!(await recoverable(s, item))) {
-          ok = false
-          break
+      const account = s.account(email)
+      c = connection(account)
+      await c.connect()
+      for (const [folder, batch] of folders) {
+        if (plan.expires <= Date.now()) break
+        const box = await c.mailboxOpen(folder, { readOnly: true })
+        if (!box.readOnly || box.path !== folder) continue
+        for (const item of batch) {
+          if (plan.expires <= Date.now()) break
+          if (
+            item.owner === account.id &&
+            Number(box.uidValidity) === item.validity &&
+            (await recoverable(c, item))
+          )
+            verified.set(item.name, (verified.get(item.name) ?? 0) + 1)
         }
-      if (ok) allowed.add(entry.name)
+      }
     } catch {
-      /* Offline, missing or disabled accounts retain their local copy. */
+      // Any file with an unverified reference stays on disk.
+    } finally {
+      c?.close()
     }
   }
   return s.write(() => {
@@ -236,7 +252,12 @@ async function clean(s: Store, action: string, args: string[]) {
       freedBytes = 0
     const skipped = []
     for (const { name, stamp } of plan.entries) {
-      if (current.get(name) !== stamp || !allowed.has(name) || plan.expires <= Date.now()) {
+      if (
+        current.get(name) !== stamp ||
+        !verified.has(name) ||
+        verified.get(name) !== files.get(name)?.length ||
+        plan.expires <= Date.now()
+      ) {
         skipped.push({ name, reason: 'CHANGED_OR_UNVERIFIED' })
         continue
       }
@@ -293,7 +314,10 @@ export async function cache(args: string[]) {
         attachmentBytes += f.size
         if (verify && (await hash(pathOf(name))) !== name) issues.push('HASH_MISMATCH:' + name)
       }
-      for (const item of items) byAccount.set(item.address, (byAccount.get(item.address) ?? 0) + f.size)
+      for (const item of items) {
+        const email = item.address.split(':').at(-1)!
+        byAccount.set(email, (byAccount.get(email) ?? 0) + f.size)
+      }
     }
     if (verify)
       for (const row of s.db
@@ -310,7 +334,9 @@ export async function cache(args: string[]) {
     )
     return {
       ...s.db
-        .prepare('SELECT (SELECT count(*) FROM accounts) accounts,count(*) messages FROM messages')
+        .prepare(
+          "SELECT (SELECT count(*) FROM accounts WHERE address NOT LIKE 'archived:%') accounts,count(*) messages FROM messages",
+        )
         .get(),
       databaseBytes,
       attachmentBytes,

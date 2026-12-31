@@ -40,10 +40,12 @@ assert.equal(ok(a, ['account', 'presets']).providers.length, 6)
 assert.deepEqual(ok(a, ['account', 'list']).accounts, [])
 assert.equal(run(a, ['account', 'test'], account).status, 'partial')
 assert(!existsSync(join(a, 'config.json')))
+const generated = JSON.parse(
+  spawnSync(process.execPath, [app, '--data-dir', a, '--mcp-config'], { env, encoding: 'utf8' }).stdout,
+).mcpServers.geekworm_mail
+assert.deepEqual(generated.args, [app, '--data-dir', a, 'mcp'])
 const client = new Client({ name: 'test', version: '1' })
-await client.connect(
-  new StdioClientTransport({ command: process.execPath, args: [app, '--data-dir', a, 'mcp'], env }),
-)
+await client.connect(new StdioClientTransport({ ...generated, env }))
 const call = async (name, args = {}) => {
   const result = await client.callTool({ name: 'mail_' + name, arguments: args })
   return result.isError ? { status: 'error' } : JSON.parse(result.content[0].text)
@@ -67,6 +69,19 @@ try {
   ok(a, acct('disable'))
   assert.equal((await call('sync', { mode: 'status' })).status, 'error')
   assert.equal(ok(b, ['sync', 'status']).account, email)
+  assert.equal(ok(a, acct('clear-password')).passwordConfigured, false)
+  assert.equal(ok(a, acct('set-password'), { password }).accounts[0].passwordConfigured, true)
+  assert.equal(ok(a, acct('update'), { name: '已暂停' }).accounts[0].enabled, false)
+  const checked = run(a, acct('check'))
+  assert.equal(checked.status, 'partial')
+  assert.equal(checked.data.imap, 'CONNECTION_FAILED')
+  assert.equal(checked.data.smtp, 'CONNECTION_FAILED')
+  assert.equal(
+    run(a, ['account', 'test'], { ...account, default: false, enabled: false }).status,
+    'partial',
+  )
+  assert.equal((await call('search')).status, 'error')
+  assert.equal(ok(a, acct('get')).enabled, false)
   ok(a, acct('enable'))
   ok(a, acct('set-default'))
   assert.equal(ok(a, acct('clear-password')).passwordConfigured, false)

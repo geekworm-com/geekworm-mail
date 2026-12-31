@@ -4,9 +4,9 @@
 
 **Geekworm Mail 是 Windows 和 macOS 上的本地邮件 MCP Server 和命令行工具（CLI）。** 在 Codex、WorkBuddy 或其他支持本地 MCP（stdio）的客户端里用自然语言处理邮件，也能直接运行命令，用脚本读取 JSON 结果。两种方式共用同一套邮箱配置和缓存。
 
-## 下载 0.12.0
+## 下载 0.12.1
 
-**[Windows x64 ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.12.0/Geekworm-Mail-0.12.0-win-x64.zip)** · **[macOS ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.12.0/Geekworm-Mail-0.12.0-macos.zip)**
+**[Windows x64 ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.12.1/Geekworm-Mail-0.12.1-win-x64.zip)** · **[macOS ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.12.1/Geekworm-Mail-0.12.1-macos.zip)**
 
 **0.12.0 升级**　保存草稿改用 `mail_draft`，旧 send 草稿模式已移除。转发支持按已授权任务自动提交。用 `--data-dir` 选择独立目录。查看[账号管理与私有输入接口](docs/ACCOUNT-API.md)及[使用手册](packaging/USAGE.md)。
 

@@ -86,6 +86,7 @@ export async function stats(s: Store, input: unknown) {
   const fresh = !sync || ('complete' in sync && sync.complete)
   const coverageComplete =
     !!fresh &&
+    (groupBy !== 'label' || !unknownLabels) &&
     scope.size > 0 &&
     !gaps.length &&
     [...scope].every(

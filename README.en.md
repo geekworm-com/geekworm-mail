@@ -4,9 +4,9 @@
 
 **Geekworm Mail is a local email MCP server and command-line tool (CLI) for Windows and macOS.** Work in natural language with Codex, WorkBuddy, or any client that supports local MCP over stdio. You can also run commands directly and use JSON results in scripts. Both modes share the same accounts and cache.
 
-## Download 0.12.0
+## Download 0.12.1
 
-**[Windows x64 ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.12.0/Geekworm-Mail-0.12.0-win-x64.zip)** · **[macOS ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.12.0/Geekworm-Mail-0.12.0-macos.zip)**
+**[Windows x64 ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.12.1/Geekworm-Mail-0.12.1-win-x64.zip)** · **[macOS ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.12.1/Geekworm-Mail-0.12.1-macos.zip)**
 
 **Upgrading to 0.12.0**　Use `mail_draft` to save drafts. The old send draft mode has been removed. Forwarding supports preauthorized tasks. Use `--data-dir` to select a separate store. See the [account API](docs/ACCOUNT-API.md) and [usage guide](packaging/USAGE.md) in Chinese.
 

@@ -1,3 +1,4 @@
+import { dataArgs } from '../directory'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, basename } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -11,23 +12,23 @@ export const folder = dirname(program)
 const launcher = join(folder, 'install.exe')
 const workBuddyNode = /[\\/]\.workbuddy[\\/]binaries[\\/]node[\\/]/i.test(process.execPath)
 export const serverConfig = workBuddyNode && existsSync(launcher)
-  ? { command: launcher, args: ['--mcp'] }
-  : { command: process.execPath, args: [program, 'mcp'] }
+  ? { command: launcher, args: ['--mcp',...dataArgs] }
+  : { command: process.execPath, args: [program,...dataArgs, 'mcp'] }
 export const paths = {
   codex: join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'config.toml'),
   workbuddy: join(homedir(), '.workbuddy', 'mcp.json'),
 }
 
 export function matchesServer(command: string, args: unknown) {
-  return ((command.toLowerCase() === process.execPath.toLowerCase() && isDeepStrictEqual(args, [program, 'mcp'])) ||
-    (command.toLowerCase() === launcher.toLowerCase() && isDeepStrictEqual(args, ['--mcp'])))
+  return ((command.toLowerCase() === process.execPath.toLowerCase() && isDeepStrictEqual(args, [program,...dataArgs, 'mcp'])) ||
+    (command.toLowerCase() === launcher.toLowerCase() && isDeepStrictEqual(args, ['--mcp',...dataArgs])))
 }
 
 export function registeredFolder(command: string, args: unknown[]) {
-  if (basename(command).toLowerCase() === 'install.exe' && isDeepStrictEqual(args, ['--mcp']))
+  if (basename(command).toLowerCase() === 'install.exe' && isDeepStrictEqual(args, ['--mcp',...dataArgs]))
     return dirname(command)
-  if (command.toLowerCase() === process.execPath.toLowerCase() && args.length === 2 &&
-      args[1] === 'mcp' && typeof args[0] === 'string' && basename(args[0]) === 'geekworm-mail.cjs')
+  if (command.toLowerCase() === process.execPath.toLowerCase() && isDeepStrictEqual(args.slice(1), [...dataArgs, 'mcp']) &&
+      args.length > 0 && typeof args[0] === 'string' && basename(args[0]) === 'geekworm-mail.cjs')
     return dirname(args[0])
 }
 

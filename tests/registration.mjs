@@ -108,6 +108,16 @@ execFileSync(harness, [setupTest], { stdio: 'inherit', windowsHide: true, env: {
     pid=transport.pid
     assert.equal((await probe.listTools()).tools.length,13)
   } finally {await probe.close()}
+  const scopedDir = join(home, '邮箱 A')
+  const scoped = JSON.parse(execFileSync(join(runtimeDir+'-updated','node.exe'),
+    [target,'--data-dir',scopedDir,'--mcp-config'],{env,windowsHide:true})).mcpServers.geekworm_mail
+  assert.deepEqual(scoped,{command:installer,args:['--mcp','--data-dir',scopedDir]})
+  const isolated = new Client({name:'test',version:'1'})
+  try {
+    await isolated.connect(new StdioClientTransport({...scoped,env:{...env,PATH:runtimeDir+'-updated;'+env.PATH}}))
+    const result=await isolated.callTool({name:'mail_accounts',arguments:{}})
+    assert.deepEqual(JSON.parse(result.content[0].text).data.accounts,[])
+  } finally {await isolated.close()}
   writeFileSync(created.file,savedTemplate)
   assert.throws(()=>process.kill(pid,0))
   console.log('PASS WorkBuddy version path change and MCP stdio')

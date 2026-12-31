@@ -89,7 +89,47 @@ cli('cache rebuild-index')
 assert.equal(cli('cache verify').issues.length, 0)
 writeFileSync(path, 'damaged')
 assert(cli('cache verify', undefined, 'partial').issues.some((i) => i.startsWith('HASH_MISMATCH')))
+const email = emails[0]
+const old = db.prepare('SELECT * FROM accounts WHERE address=?').get(email)
+const row = db.prepare('SELECT record_id FROM messages WHERE account_id=? AND uid=1').get(old.id)
+const ref = [old.db_id, old.id, row.record_id].join('/')
+db.prepare('UPDATE messages SET labels=NULL WHERE account_id=? AND uid=1').run(old.id)
+const unknown = cli('search --label one', undefined, 'partial')
+assert.equal(unknown.coverageKnown, false)
+assert.equal(unknown.unknownLabels, 1)
+assert.equal(unknown.total, 2)
+assert.equal(cli('search --label one --folder Sent').unknownLabels, 0)
+assert.equal(cli('stats --group-by label', undefined, 'partial').coverageComplete, false)
+assert.equal(cli('flags listLabels', undefined, 'partial').unknownLabels, 1)
+db.prepare("UPDATE messages SET labels='[]' WHERE account_id=? AND uid=1").run(old.id)
+assert.equal(cli('search --label one').unknownLabels, 0)
+const update = 'account update --account ' + email
+cli(update, { smtp: { ...endpoint, port: 2 }, password: randomUUID() })
+assert.equal(cli('get ' + ref).subject, 'case')
+for (const imap of [
+  { ...endpoint, host: 'other.invalid' },
+  { ...endpoint, port: 2 },
+  { ...endpoint, security: 'starttls' },
+]) {
+  cli(update, { imap, password: randomUUID() })
+  assert.equal(cli('search').total, 0)
+  assert.equal(cli('cache clean-attachments').count, 0)
+  assert.equal(cli('cache usage').accounts, 2)
+  assert.deepEqual(cli('sync status').folders, {})
+  cli('get ' + ref, undefined, 'error')
+  const current = db.prepare('select * from accounts where address=?').get(email)
+  assert.notEqual(current.id, old.id)
+  assert.equal(current.list_state, '{}')
+  assert.equal(cli('search --account ' + emails[1]).total, 3)
+  cli(update, { imap: endpoint, password: randomUUID() })
+  assert.equal(cli('get ' + ref).subject, 'case')
+  assert.equal(
+    db.prepare('select sync_state from accounts where address=?').get(email).sync_state,
+    old.sync_state,
+  )
+}
 db.close()
+console.log('PASS IMAP source separation/restoration, SMTP-only edit, unknown labels')
 console.log(
   'PASS 2 account sets, multi-label counts, duplicate IDs, date limits, refresh failure, shared cache, offline retention, index rebuild, hash mismatch',
 )

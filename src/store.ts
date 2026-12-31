@@ -79,6 +79,11 @@ function accountBy(db: DatabaseSync, email?: string): Account {
 function ref(a: Account, id: string) {
   return [a.db_id, a.id, id].join('/')
 }
+// The existing address column is unique. Move an inactive source to a reserved,
+// non-email key so its account id, message refs, credentials and cursors stay together.
+function archiveKey(email: string, imap: Config['imap']) {
+  return ['archived', imap.host.toLowerCase(), imap.port, imap.security ?? 'ssl', email].join(':')
+}
 export class Store {
   readonly db: DatabaseSync
   constructor() {
@@ -148,7 +153,12 @@ export class Store {
     if (this.db.isTransaction) replace()
     else this.write(replace)
   }
-  configure(input: unknown) {
+  // Management only. All mail operations continue to resolve active accounts.
+  configured(email: string) {
+    return this.db.prepare('SELECT * FROM accounts WHERE address=?').get(address.parse(email)) as
+      (Account & { name: string; active: number }) | undefined
+  }
+  configure(input: unknown, disabled = new Set<string>()) {
     const configs = Array.isArray(input) && !input.length ? [] : configuration.parse(input)
     const apply = () => {
       const database = this.db.prepare('SELECT db_id FROM accounts LIMIT 1').get()?.db_id ?? randomUUID()
@@ -159,10 +169,28 @@ export class Store {
       this.db.exec('UPDATE accounts SET active=0,is_default=0')
       const save = this.db
         .prepare(`INSERT INTO accounts(id,db_id,address,name,active,is_default,settings)
-        VALUES(?,?,?,?,1,?,?) ON CONFLICT(address) DO UPDATE SET
-        name=excluded.name,active=1,is_default=excluded.is_default,settings=excluded.settings`)
+        VALUES(?,?,?,?,?,?,?) ON CONFLICT(address) DO UPDATE SET
+        name=excluded.name,active=excluded.active,is_default=excluded.is_default,settings=excluded.settings`)
       for (const { address, name, default: primary, ...settings } of configs) {
-        save.run(randomUUID(), database, address, name, +primary, JSON.stringify(settings))
+        const current = this.configured(address)
+        const target = archiveKey(address, settings.imap)
+        if (current) {
+          const previous = archiveKey(address, JSON.parse(current.settings).imap)
+          if (previous !== target) {
+            const rename = this.db.prepare('UPDATE accounts SET address=? WHERE address=? AND active=0')
+            rename.run(previous, address)
+            rename.run(address, target)
+          }
+        }
+        save.run(
+          randomUUID(),
+          database,
+          address,
+          name,
+          +!disabled.has(address),
+          +primary,
+          JSON.stringify(settings),
+        )
       }
     }
     if (this.db.isTransaction) apply()

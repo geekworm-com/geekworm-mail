@@ -10,7 +10,7 @@ import { existsSync, chmodSync, readFileSync, writeFileSync, mkdirSync, unlinkSy
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { simpleParser } from 'mailparser'
-export async function features({ root, exe, prefix, env, Store, saveSecret, cli, email, account, ca }) {
+export async function features({ root, exe, prefix, env, Store, saveSecret, cli, email, account, ca,traffic }) {
   const docs = join(root, '附件 测试')
   mkdirSync(docs)
   const smtp = createServer(
@@ -193,11 +193,20 @@ export async function features({ root, exe, prefix, env, Store, saveSecret, cli,
     console.log('PASS P4 binary decoding, attachment cache, lost file, name safety, EML and CID')
 
     const forwarding={action:'forward',ref:original,to:['forward@example.invalid'],body:'FYI'}
+    const blank=put(812,{body:'',html:'',attachments:[{part:'2',name:'only.pdf',mime:'application/pdf',size:8}]})
+    s.db.prepare('UPDATE attachments SET sha256=?,cache_path=? WHERE message_row=(SELECT id FROM messages WHERE record_id=?)').run(pdf.data.sha256,cached.data.path,blank.split('/')[2])
+    const noBody=await call('send',{...forwarding,ref:blank})
+    assert.equal(noBody.status,'ok',JSON.stringify(noBody))
+    assert.match(noBody.data.text,/Subject: X1202/)
+    assert.equal(noBody.data.attachments[0].sha256,pdf.data.sha256)
+    assert.equal((await call('send',{action:'reply',ref:blank,body:'reply'})).code,'QUOTE_BODY_MISSING')
     const forwarded=await call('send',forwarding)
     assert.equal(forwarded.status,'ok',JSON.stringify(forwarded))
     assert.equal(forwarded.data.attachments[0].sha256,pdf.data.sha256)
     assert.equal((await call('send',{...forwarding,includeAttachments:false})).data.attachments.length,0)
     assert.equal((await cli('cache','usage')).data.emlBytes>0,true)
+    const another=await cli('media',different,'--part','eml')
+    assert.equal(another.status,'ok')
     const clean=await cli('cache','clean-eml')
     assert.equal(clean.data.count>0,true)
     assert(existsSync(eml.data.path))
@@ -361,8 +370,15 @@ export async function features({ root, exe, prefix, env, Store, saveSecret, cli,
     assert.equal(forwardedMail.to.value[0].address,'forward@example.invalid')
     assert.equal(forwardedMail.attachments[0].content.toString(),'hello')
     assert.equal(forwardedMail.inReplyTo,undefined)
+    assert.equal((await submit(noBody.data.previewId)).data.delivery,'accepted')
+    const attachmentOnly=await simpleParser(deliveries.at(-1))
+    assert.equal(attachmentOnly.attachments[0].content.toString(),'hello')
+    assert.match(attachmentOnly.text,/Subject: X1202/)
+    const beforeClean=traffic()
     const cleaned=await cli('cache','clean-eml','--submit',clean.data.previewId,'--confirmed')
-    assert.equal(cleaned.data.deleted,1,JSON.stringify(cleaned))
+    assert.equal(cleaned.data.deleted,2,JSON.stringify(cleaned))
+    assert.equal(traffic()-beforeClean,1)
+    assert(!existsSync(another.data.path))
     assert(!existsSync(eml.data.path))
     assert.equal((await cli('media',original,'--part','eml')).data.cached,false)
     assert(existsSync(pdf.data.path))

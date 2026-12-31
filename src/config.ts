@@ -75,7 +75,7 @@ function validate(data: unknown) {
     if (
       'address' in fields ||
       (enabled !== undefined && typeof enabled !== 'boolean') ||
-      (enabled === false && (fields.default || password)) ||
+      (enabled === false && fields.default) ||
       !['imap', 'smtp'].every(
         (k) => z.object({ security: z.enum(['ssl', 'starttls']) }).safeParse(fields[k]).success,
       )
@@ -85,7 +85,7 @@ function validate(data: unknown) {
   })
   const parsed = configuration.safeParse(input)
   if (input.length && !parsed.success) throw new MailError('INVALID_CONFIG')
-  return { rows, active, configs: (parsed.data ?? []).filter((_, i) => active[i].enabled !== false) }
+  return { rows, active, configs: parsed.data ?? [] }
 }
 function parse(raw: string) {
   try {
@@ -106,17 +106,33 @@ export function loadConfig(edit?: { expected: string; rows: Row[] }) {
       const raw = rawFile()
       if (edit && edit.expected !== raw) throw new MailError('CONFIG_CHANGED')
       const { rows, active, configs } = edit ? validate({ accounts: edit.rows }) : parse(raw)
-      const old = s.accounts()
-      const same = configs.every((a) =>
-        isDeepStrictEqual(
-          a,
-          old.find((x) => x.address === a.address),
-        ),
-      )
-      if (!same || old.length !== configs.length) s.configure(configs)
+      const disabled = new Set(active.filter((r) => r.enabled === false).map((r) => r.email))
+      const enabled = s.accounts()
+      const same =
+        enabled.length === configs.length - disabled.size &&
+        configs.every((a) => {
+          if (!disabled.has(a.address))
+            return isDeepStrictEqual(
+              a,
+              enabled.find((x) => x.address === a.address),
+            )
+          const saved = s.configured(a.address)
+          return (
+            saved &&
+            !saved.active &&
+            isDeepStrictEqual(a, {
+              ...JSON.parse(saved.settings),
+              address: a.address,
+              name: saved.name,
+              default: false,
+            })
+          )
+        })
+      if (!same) s.configure(configs, disabled)
       const pending = active.filter((a) => a.password)
       for (const r of pending) {
-        const owner = s.account(r.email)
+        const owner = s.configured(r.email)
+        if (!owner) throw new MailError('ACCOUNT_NOT_CONFIGURED')
         const path = secretPath(owner.id)
         const before = existsSync(path) ? readFileSync(path) : null
         const password = Buffer.from(r.password)
@@ -154,7 +170,8 @@ export function testAccount(input: unknown) {
           sync_state: '',
           settings: '',
         }
-      : db!.account(cfg.address)
+      : db!.configured(cfg.address)
+    if (!owner) throw new MailError('ACCOUNT_NOT_CONFIGURED')
     return { ...owner, settings: JSON.stringify(cfg) }
   } finally {
     db?.close()

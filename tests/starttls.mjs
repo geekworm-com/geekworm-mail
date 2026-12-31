@@ -109,7 +109,7 @@ export async function testStartTLS({ root, env, exe, prefix, ca, directPort }) {
     assert.equal(auth.length, 0)
     local.NODE_EXTRA_CA_CERTS = ca
     writeFileSync(file, clean.replace('starttls', 'ssl'))
-    assert.equal((await login('--check', '--json')).data.imap, 'CREDENTIAL_TARGET_CHANGED')
+    assert.equal((await login('--check', '--json')).data.imap, 'CREDENTIAL_UNAVAILABLE')
     writeFileSync(
       file,
       config.replace('starttls','ssl').replace(String(imap.address().port),String(directPort)),

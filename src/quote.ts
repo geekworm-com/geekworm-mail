@@ -124,6 +124,7 @@ export async function originalQuote(
   id: string,
   rich: boolean,
   warnings: string[],
+  forward = false,
 ) {
   const header = await simpleParser(String(r.headers) + '\r\n\r\n', { skipTextToHtml: true })
   const fields: string[] = [],
@@ -235,9 +236,10 @@ export async function originalQuote(
     )
   }
   for (const f of flags) warnings.push(f)
-  const body = rich ? rendered?.text || source : source || rendered?.text
-  if (!body?.trim()) throw new MailError('QUOTE_BODY_MISSING')
-  if (!rendered?.text) content = '<div>' + escape(body).replace(/\r\n?|\n/g, '<br>') + '</div>'
+  const body = (rich ? rendered?.text || source : source || rendered?.text) ?? ''
+  if (!body.trim() && !forward) throw new MailError('QUOTE_BODY_MISSING')
+  if (!rendered?.text && !images.length)
+    content = '<div>' + escape(body).replace(/\r\n?|\n/g, '<br>') + '</div>'
   const html =
     '<blockquote style="margin:12px 0 0 0.5em"><div style="border-top:1pt solid #B5C4DF;padding-top:3pt"><div style="padding:8px;background:#efefef;color:#000;font:12px Tahoma,sans-serif">' +
     fields.join('') +

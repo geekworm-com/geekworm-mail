@@ -60,7 +60,10 @@ export function accountCommand(args: string[]) {
     }
   }
   const { rows, expected } = loadConfig()
-  if (action === 'check') return check(email)
+  if (action === 'check') {
+    if (email && !rows.some((r) => r.email === email)) throw new MailError('ACCOUNT_NOT_CONFIGURED')
+    return check(email, !!email)
+  }
   const target = action === 'add' ? address.parse(body.email) : address.parse(email)
   const index = rows.findIndex((r) => r.email === target)
   if (action === 'add' ? index >= 0 : index < 0)

@@ -194,7 +194,20 @@ export async function manage(s: Store, op: Op, input: unknown) {
         'SELECT DISTINCT j.value AS label FROM messages m,json_each(m.labels) j WHERE account_id=? AND deleted_at IS NULL AND (? IS NULL OR folder=?) ORDER BY label',
       )
       .all(a.id, o.folder ?? null, o.folder ?? null)
-    return { account: a.address, labels: rows.map((x) => x.label), source: 'cache' }
+    const unknownLabels = Number(
+      s.db
+        .prepare(
+          'SELECT count(*) n FROM messages WHERE account_id=? AND deleted_at IS NULL AND labels IS NULL AND (? IS NULL OR folder=?)',
+        )
+        .get(a.id, o.folder ?? null, o.folder ?? null)!.n,
+    )
+    return {
+      account: a.address,
+      labels: rows.map((x) => x.label),
+      source: 'cache',
+      unknownLabels,
+      complete: !unknownLabels,
+    }
   }
   if (op === 'flags' && (!o.action || o.folder || o.action.endsWith('Label') !== !!o.label))
     throw new MailError('INVALID_INPUT')
