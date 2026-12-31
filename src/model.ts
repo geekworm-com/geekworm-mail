@@ -76,6 +76,7 @@ export const message = z
     receivedAt: z.string().datetime({ offset: true }),
     seen: z.boolean().default(false),
     flagged: z.boolean().default(false),
+    labels:z.array(z.string()).default([]),
     attachments: z.array(part).default([]),
   })
   .strict()

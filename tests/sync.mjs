@@ -328,7 +328,7 @@ try {
     const peer = new Client({ name: 'concurrent-reader', version: '1' })
     try {
       await peer.connect(new StdioClientTransport({ command: exe, args: [...prefix, 'mcp'], env, cwd: root }))
-      assert.equal((await peer.listTools()).tools.length, 9)
+      assert.equal((await peer.listTools()).tools.length, 13)
       const [status, local, first, second] = await Promise.all([
         call('sync', { mode: 'status' }), find(), call('search', { query: 'CRC' }),
         peer.callTool({ name: 'mail_search', arguments: { query: 'CRC' } }),

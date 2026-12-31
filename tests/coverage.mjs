@@ -4,7 +4,7 @@ import { buildSync } from 'esbuild'
 buildSync({ entryPoints: ['src/query.ts'], outfile: 'build/coverage.cjs', bundle: true, platform: 'node' })
 const { search, searchSchema } = (await import('../build/coverage.cjs')).default
 const db = new DatabaseSync(':memory:')
-db.exec('CREATE TABLE messages(id,account_id,folder,uid_validity,received_at,record_id,seen,flagged,deleted_at)')
+db.exec('CREATE TABLE messages(id,account_id,folder,uid_validity,received_at,record_id,seen,flagged,labels,deleted_at)')
 const INBOX = { validity: 1, covered: [{ from: '2026-03-01', until: '2026-04-01' }], lastSuccess: '2026-04-01' }
 const account = () => ({ id: '1', list_state: '{}', sync_state: JSON.stringify({ folders: { INBOX } }) })
 const check = (from, until) => search({ db, account }, searchSchema.parse({ from, until }))

@@ -16,6 +16,7 @@ import { PassThrough } from 'node:stream'
 import { MessageStructureObject } from 'imapflow'
 import { connection } from './imap'
 import { address, MailError } from './model'
+import { customRoot } from './directory'
 import { attachmentCache } from '@platform/local'
 import type { Store } from './store'
 
@@ -36,7 +37,7 @@ function safe(name: string) {
     ? '_' + cleaned
     : cleaned || 'attachment.bin'
 }
-async function hash(path: string) {
+export async function hash(path: string) {
   if (!lstatSync(path).isFile()) throw new MailError('INVALID_CACHE')
   const h = createHash('sha256')
   for await (const data of createReadStream(path)) h.update(data)
@@ -51,7 +52,7 @@ async function publish(temp: string, target: string, expected?: string) {
     if ((await hash(target)) !== expected) throw new MailError('CACHE_CORRUPT')
   }
 }
-function find(n: MessageStructureObject, part: string): MessageStructureObject | undefined {
+export function find(n: MessageStructureObject, part: string): MessageStructureObject | undefined {
   if ((n.part || '1') === part && !n.type.toLowerCase().startsWith('multipart/')) return n
   for (const child of n.childNodes ?? []) {
     const r = find(child, part)
@@ -66,7 +67,7 @@ export async function media(s: Store, o: z.output<typeof mediaSchema>) {
     : s.db.prepare('SELECT * FROM attachments WHERE message_row=? AND part=?').get(r.id, o.part)
   if (!eml && !att) throw new MailError('PART_NOT_FOUND')
   const name = eml ? r.record_id + '.eml' : String(att!.name || 'part-' + o.part)
-  const cache = attachmentCache()
+  const cache = eml && customRoot ? join(customRoot,'eml') : attachmentCache()
   const dir = o.dir && isAbsolute(o.dir) && existsSync(o.dir) ? realpathSync(o.dir) : undefined
   if (o.dir && (!dir || !statSync(dir).isDirectory())) throw new MailError('INVALID_DIRECTORY')
   const dest = dir ? join(dir, safe(name)) : undefined

@@ -57,6 +57,7 @@ async function folderSync(
   budget: { left: number; deadline: number },
   counts: Counts,
   hidden: boolean,
+  role?: string,
 ) {
   const box = await client.mailboxOpen(folder, { readOnly: true })
   const validity = Number(box.uidValidity),
@@ -65,6 +66,7 @@ async function folderSync(
     throw new MailError('UNSAFE_MAILBOX')
   const previous = state(store.account(a.address).sync_state).folders[folder]
   const p: Progress = previous?.validity === validity ? previous : { validity, covered: [] }
+  p.role = role
   if (hidden) p.hidden = true
   else delete p.hidden
   const checkpoint = (edit?: () => void) =>
@@ -267,6 +269,7 @@ export async function synchronize(store: Store, req: Request, connect = connecti
           budget,
           counts,
           !allowed(f, cfg),
+          roleOf(f),
         )
       } catch (e) {
         errors.push({ folder: f.path, code: issue(e) })

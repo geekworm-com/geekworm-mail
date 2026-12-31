@@ -6,7 +6,7 @@ import type { ListResponse } from 'imapflow'
 import { address, MailError } from './model'
 import { dataRoot } from './local'
 import { protectPreview, unprotectPreview } from '@platform/local'
-import { connection } from './imap'
+import { connection, flagsOf } from './imap'
 import { state, State } from './progress'
 import { Store, Account } from './store'
 declare const VERSION: string
@@ -25,6 +25,29 @@ const common = {
 }
 const refs = z.array(z.string().max(512)).min(1).max(50).optional()
 export const manageSchemas = {
+  flags: z
+    .object({
+      ...common,
+      refs,
+      folder: path.optional(),
+      action: z
+        .enum([
+          'get',
+          'listLabels',
+          'markRead',
+          'markUnread',
+          'star',
+          'unstar',
+          'addLabel',
+          'removeLabel',
+        ])
+        .optional(),
+      label: z
+        .string()
+        .regex(/^[^\x00-\x20\x7f-\uffff(){%*"\\\]]{1,128}$/)
+        .optional(),
+    })
+    .strict(),
   move: z.object({ ...common, refs, destination: path.optional() }).strict(),
   delete: z.object({ ...common, refs }).strict(),
   folder: z
@@ -37,7 +60,12 @@ export const manageSchemas = {
     .strict(),
 }
 type Op = keyof typeof manageSchemas
-type Options = z.output<typeof manageSchemas.folder> & { refs?: string[] }
+type Options = Omit<z.output<typeof manageSchemas.folder>, 'action'> & {
+  refs?: string[]
+  action?: string
+  label?: string
+  folder?: string
+}
 const roleNames: Record<string, RegExp> = {
   Trash: /^(trash|deleted (items|messages)|已删除(邮件)?|已刪除|废纸篓|垃圾桶)$/i,
   Sent: /^(sent|sent items|sent messages|sent mail|已发送(邮件)?|已發送|已寄郵件)$/i,
@@ -87,7 +115,7 @@ function relocate(
   const old = s.resolve(item.ref, a.address).row
   const record = randomUUID()
   const cols =
-    'mail_key,message_id,in_reply_to,refs,from_addr,sender,to_addr,cc,reply_to,subject,sent_at,received_at,body,html,headers,priority,body_preview,seen,flagged'
+    'mail_key,message_id,in_reply_to,refs,from_addr,sender,to_addr,cc,reply_to,subject,sent_at,received_at,body,html,headers,priority,body_preview,seen,flagged,labels'
   const result = s.db
     .prepare(
       'INSERT INTO messages(record_id,account_id,folder,uid_validity,uid,synced_at,' +
@@ -158,7 +186,19 @@ export async function manage(s: Store, op: Op, input: unknown) {
     deadline = saved.expires
     expected = saved.hash
   } else if (request.previewId || request.confirmed !== undefined) throw new MailError('INVALID_INPUT')
-  const action = op === 'folder' ? (o.action ?? 'list') : op
+  if (op === 'flags' && o.action === 'listLabels') {
+    if (submit || o.refs || o.label) throw new MailError('INVALID_INPUT')
+    const a = s.account(o.account)
+    const rows = s.db
+      .prepare(
+        'SELECT DISTINCT j.value AS label FROM messages m,json_each(m.labels) j WHERE account_id=? AND deleted_at IS NULL AND (? IS NULL OR folder=?) ORDER BY label',
+      )
+      .all(a.id, o.folder ?? null, o.folder ?? null)
+    return { account: a.address, labels: rows.map((x) => x.label), source: 'cache' }
+  }
+  if (op === 'flags' && (!o.action || o.folder || o.action.endsWith('Label') !== !!o.label))
+    throw new MailError('INVALID_INPUT')
+  const action = op === 'flags' ? o.action! : op === 'folder' ? (o.action ?? 'list') : op
   if (
     op === 'folder'
       ? action === 'list'
@@ -169,10 +209,21 @@ export async function manage(s: Store, op: Op, input: unknown) {
     throw new MailError('INVALID_INPUT')
   const a = o.refs ? s.resolve(o.refs[0], o.account).account : s.account(o.account)
   const items = copies(s, a, o.refs ?? [])
+  if (op === 'flags' && action === 'get') {
+    if (submit) throw new MailError('INVALID_INPUT')
+    return {
+      account: a.address,
+      source: 'cache',
+      items: items.map(({ ref }) => {
+        const { seen, flagged, labels } = s.get(ref, a.address)
+        return { ref, seen, flagged, labels }
+      }),
+    }
+  }
   const c = connection(a)
   const token = s.claim(a)
   let writing = false
-  const results: { ref: string; newRef: string }[] = []
+  const results: { ref: string; newRef?: string; labels?: string[] }[] = []
   try {
     await c.connect()
     const list = (await c.list()).filter((f) => f.listed)
@@ -216,12 +267,20 @@ export async function manage(s: Store, op: Op, input: unknown) {
         if (cfg.include?.includes(source) || cfg.exclude?.includes(source))
           throw new MailError('CONFIGURED_FOLDER')
       }
-    } else {
+    } else if (op !== 'flags') {
       if (!c.capabilities.has('MOVE')) throw new MailError('MOVE_UNSUPPORTED')
       if (!target || !selectable(target)) throw new MailError('FOLDER_NOT_FOUND')
       if (items.some((m) => m.folder === destination)) throw new MailError('SAME_FOLDER')
     }
-    const plan = { account: a.address, action, source, destination, count: items.length, items }
+    const plan = {
+      account: a.address,
+      action,
+      label: o.label,
+      source,
+      destination,
+      count: items.length,
+      items,
+    }
     const hash = createHash('sha256')
       .update(JSON.stringify([a.id, a.settings, plan]))
       .digest('hex')
@@ -282,6 +341,26 @@ export async function manage(s: Store, op: Op, input: unknown) {
         throw new MailError('STALE_REF')
       s.checkpoint(a, token, () => {})
       writing = true
+      if (op === 'flags') {
+        const flag = o.label ?? (action === 'star' || action === 'unstar' ? '\\Flagged' : '\\Seen')
+        const method = ['markRead', 'star', 'addLabel'].includes(action)
+          ? 'messageFlagsAdd'
+          : 'messageFlagsRemove'
+        const ok = await c[method](String(item.uid), [flag], { uid: true })
+        const check = await c.fetchOne(String(item.uid), { flags: true, uid: true }, { uid: true })
+        if (!ok || !check || check.uid !== item.uid || !check.flags)
+          throw new MailError('FLAGS_UNVERIFIED')
+        const flags = flagsOf(check)
+        s.checkpoint(a, token, () => s.reconcile(a, item.folder, item.validity, [flags], []))
+        writing = false
+        if (
+          [...check.flags].some((x) => x.toLowerCase() === flag.toLowerCase()) !==
+          (method === 'messageFlagsAdd')
+        )
+          throw new MailError('FLAGS_REJECTED')
+        results.push({ ref: item.ref, ...flags })
+        continue
+      }
       const moved = await c.messageMove(String(item.uid), destination, { uid: true })
       const uid = moved && moved.uidMap?.get(item.uid)
       if (!moved || !uid || !moved.uidValidity) throw new MailError('MOVE_UNVERIFIED')

@@ -4,13 +4,15 @@
 
 **Geekworm Mail 是 Windows 和 macOS 上的本地邮件 MCP Server 和命令行工具（CLI）。** 在 Codex、WorkBuddy 或其他支持本地 MCP（stdio）的客户端里用自然语言处理邮件，也能直接运行命令，用脚本读取 JSON 结果。两种方式共用同一套邮箱配置和缓存。
 
-## 下载 0.11.0
+## 下载 0.12.0
 
-**[Windows x64 ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.11.0/Geekworm-Mail-0.11.0-win-x64.zip)** · **[macOS ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.11.0/Geekworm-Mail-0.11.0-macos.zip)**
+**[Windows x64 ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.12.0/Geekworm-Mail-0.12.0-win-x64.zip)** · **[macOS ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.12.0/Geekworm-Mail-0.12.0-macos.zip)**
+
+**0.12.0 升级**　保存草稿改用 `mail_draft`，旧 send 草稿模式已移除。转发支持按已授权任务自动提交。用 `--data-dir` 选择独立目录。查看[账号管理与私有输入接口](docs/ACCOUNT-API.md)及[使用手册](packaging/USAGE.md)。
 
 请先阅读对应压缩包内的 `INSTALL.md`。两个平台均需本机 Node.js 22.23.4+（含 SQLite 和 FTS5）。
 
-**macOS** 已在 Mac mini M4 验证 CLI 和 Codex 引擎的九项工具发现。Intel Mac 和 Finder 冷启动尚未验证。参阅下方 macOS 快速开始。
+**macOS** 支持 CLI 与本地 MCP。Intel Mac 和 Finder 冷启动尚未验证。
 
 **Windows x64** 还需要 .NET Framework 4.x 和 x64 版 Node.js。安装器先查找系统 Node.js，再检查 WorkBuddy 自带的版本。通过 SQLite 和 FTS5 检测即可使用，无需另装依赖。若未通过，请从 [Node.js 官网](https://nodejs.org/en/download) 安装 Windows x64 LTS，保留 Add to PATH，再点击“重新检测”。
 
@@ -70,7 +72,7 @@
 
 在主窗口选中已保存的邮箱，点击 **检查连接** 可再次验证登录。点击 **编辑** 可更新设置。邮箱地址及服务器参数不变时，密码留空即可沿用已保存的密码。点击 **打开配置目录** 可找到 `config.json`。
 
-重启已注册的 AI 客户端，检查是否能看到九个邮件工具。
+重启已注册的 AI 客户端，检查是否能看到十三个邮件工具。
 
 ### 3. 多邮箱与命令行
 
@@ -108,7 +110,11 @@ geekworm-mail search CRC --account a@example.invalid
 | `mail_get` | `get` | 阅读正文、引用和邮件头 |
 | `mail_thread` | `thread` | 按引用关系查看当前账号可见的往来 |
 | `mail_media` | `media` | 下载附件、内嵌图片或原始 EML |
-| `mail_send` | `send` | 预览、保存服务器草稿、授权发送、回复和回复全部 |
+| `mail_send` | `send` | 新邮件、回复、回复全部、转发及发送已有草稿 |
+| `mail_accounts` | `account list/status` | 只读账号与凭据状态 |
+| `mail_flags` | `flags` | 已读、未读、星标及标准 IMAP 标签 |
+| `mail_stats` | `stats` | 按时段和分组统计，默认查本地 |
+| `mail_draft` | `draft` | 查询、读取、新建、更新及移除服务器草稿 |
 | `mail_sync` | `sync` | 查询进度、增量同步、历史补录 |
 | `mail_move` | `move` | 移动或恢复指定副本 |
 | `mail_delete` | `delete` | 移至回收站，禁止永久删除 |

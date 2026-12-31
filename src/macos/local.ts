@@ -1,10 +1,11 @@
+import { customRoot } from '../directory'
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto'
 import { chmodSync, linkSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { MailError } from '../model'
 
-const root = join(homedir(), 'Library', 'Application Support', 'Geekworm Mail')
+const root = customRoot ?? join(homedir(), 'Library', 'Application Support', 'Geekworm Mail')
 export const configFile = join(root, 'config.json')
 
 function privateDir(path: string) {
@@ -20,6 +21,7 @@ export function dataRoot() {
   return root
 }
 export function attachmentCache() {
+  if(customRoot) return privateDir(join(customRoot,'attachments'))
   return privateDir(join(homedir(), 'Library', 'Caches', 'Geekworm Mail'))
 }
 export function secretPath(id: string) {

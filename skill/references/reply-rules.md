@@ -48,7 +48,7 @@
 
 正式回复前，如果清单可能已过时，先用原账号按客户地址或时段做带筛选的 `mail_search latest=true` 刷新，再用 `mail_thread` 和必要的正文核对新来信、同事抄送及本人已发送记录。仅查本地会话不能证明没有新回复。出现影响本次答复的新消息时暂停，说明变化并核对最新稿；没有变化不重复请示。
 
-1. 需要实际写入时先用 mail_send 的 mode=preview，预览只包含客户语言正文和最终签名。向用户展示发件账号、收件人、抄送、密送、主题、完整正文、附件名称和数量、相关警告。中文对照和内部备注不得混进发信正文。
+1. 需要实际写入时按操作选择 mail_send 或 mail_draft 的 mode=preview，预览只包含客户语言正文和最终签名。向用户展示发件账号、收件人、抄送、密送、主题、完整正文、附件名称和数量、相关警告。中文对照和内部备注不得混进发信正文。
 2. “可以，回复”“按这份内容发”仅针对唯一明确且未变化的确认稿有效。如果用户已看过并确认完整内容、对象和附件，核对工具预览一致就执行，不重复询问。地址、正文、签名或附件变化时重新展示并确认。预览过期先重新生成核对。
-3. 明确要求“保存到草稿箱”用 `{"mode":"draft","previewId":"本次实际编号","confirmed":true}`，仅 IMAP 写入。明确批准正式发送才用 mode=submit。两者均只带 mode、previewId 和 confirmed，不再传正文。不得把已保存草稿的旧预览当作发信授权。桌面编辑后重新读取当前稿、预览和确认。
+3. 保存草稿使用 mail_draft 的 create 或 update，邮件字段放在 message 中。用同一工具提交 mode=submit、previewId、confirmed=true。发送草稿用 mail_send 的 fromDraft 和草稿 ref 重新预览。转发用 forward 和原件 ref，默认含附件，排除时用 includeAttachments=false。只有在用户已授权的任务范围内才可自动转发。
 4. 报告实际收件人、抄送、附件数量、SMTP 返回码及已发送副本状态。accepted 仅表示服务器接受。partial 列出被拒地址和原因，不向成功地址重发。rejected 或 not_submitted 说明失败。unknown 或断线时先在原账号按时段、主题和收件人查找已发送等可见记录，逐条比对返回的 messageId 与预览中的 Message-ID。mail_search 不接受 messageId 筛选参数。没有匹配或仍不明确则停止，不据此判断发送失败。not_seen_yet 或 unverified 单列，禁止据此补发。草稿只报告实际保存结果，不能称为已发送。

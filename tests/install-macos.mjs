@@ -69,7 +69,7 @@ try {
   await client.connect(new StdioClientTransport({ ...registered, env, cwd: home }))
   const list = await client.listTools()
   assert.deepEqual(list.tools.map(t => t.name).sort(), [
-    'mail_delete','mail_folder','mail_get','mail_media','mail_move','mail_search','mail_send','mail_sync','mail_thread',
+    'mail_accounts','mail_delete','mail_draft','mail_flags','mail_folder','mail_get','mail_media','mail_move','mail_search','mail_send','mail_stats','mail_sync','mail_thread',
   ])
   assert(!existsSync(data))
   cli('--init')
@@ -84,7 +84,7 @@ try {
 } finally {
   await client.close()
 }
-console.log('PASS M01/M03 ZIP, selective registration, conflicts, minimal PATH, nine tools and shared CLI/MCP status')
+console.log('PASS M01/M03 ZIP, selective registration, conflicts, minimal PATH, thirteen tools and shared CLI/MCP status')
 
 const userFile = join(dirname(app), 'personal.txt')
 writeFileSync(userFile, 'keep')

@@ -34,7 +34,7 @@ try {
       const server = response.result.data.find(item => item.name === serverName)
       assert(server, 'Codex did not discover geekworm_mail')
       const names = Object.keys(server.tools).sort()
-      assert.deepEqual(names, 'delete folder get media move search send sync thread'.split(' ').map(n => 'mail_' + n))
+      assert.deepEqual(names, 'accounts delete draft flags folder get media move search send stats sync thread'.split(' ').map(n => 'mail_' + n))
       assert.equal(existsSync(data), existed)
       console.log('PASS Codex app-server', names.join(', '))
       discovered = true

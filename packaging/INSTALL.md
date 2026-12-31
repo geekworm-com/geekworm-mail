@@ -1,6 +1,6 @@
 # Geekworm Mail 快速安装
 
-适用于 Geekworm Mail 0.11.0，Windows x64，.NET Framework 4.x。完整解压 `install.exe`、`geekworm-mail.cmd`、`geekworm-mail.cjs` 和 `INSTALL.md` 到同一目录。无需运行 npm install，也无需 PowerShell。
+适用于 Geekworm Mail 0.12.0，Windows x64，.NET Framework 4.x。完整解压 `install.exe`、`geekworm-mail.cmd`、`geekworm-mail.cjs` 和 `INSTALL.md` 到同一目录。无需运行 npm install，也无需 PowerShell。
 
 从 0.10.4 起，程序自动处理部分 Foxmail 邮件中声明为 UTF-8 的纯文本和 HTML 正文里的 CESU-8 代理对。无需配置。升级不会重写已缓存的正文，也无法从已保存的替换字符（�）推断原文。
 
@@ -179,7 +179,7 @@ geekworm-mail search --account a@example.com --latest
 - [Codex 配置示例](https://github.com/geekworm-com/geekworm-mail/blob/main/packaging/codex.example.toml)
 - [WorkBuddy 配置示例](https://github.com/geekworm-com/geekworm-mail/blob/main/packaging/workbuddy.example.json)
 
-合并配置时保留已有服务。重连后应出现九个邮件工具。先试“查看邮件同步状态”，再试“拉一下收件箱的新邮件”。请保留发送确认，日常用法见[使用手册](https://github.com/geekworm-com/geekworm-mail/blob/main/packaging/USAGE.md)。
+合并配置时保留已有服务。重连后应出现十三个邮件工具。先试“查看邮件同步状态”，再试“拉一下收件箱的新邮件”。请保留发送确认，日常用法见[使用手册](https://github.com/geekworm-com/geekworm-mail/blob/main/packaging/USAGE.md)。
 
 ## 更新密码和排查问题
 
@@ -212,3 +212,7 @@ geekworm-mail search --account a@example.com --latest
 2. 运行 `geekworm-mail --uninstall` 核对预览。检查 `unregister`、`removePath` 和 `removeFiles`，尤其注意同目录是否还有其他工具。
 3. 确认后运行 `geekworm-mail --uninstall --confirmed`。仅移除匹配的用户级注册项、本目录的用户 PATH 条目和列出的程序文件。保留 config.json、个人数据、Skill、说明文件和其他客户端的配置。不会删除服务器邮件或整个目录。
 4. 返回 `removed` 后重新打开 CMD 检查 PATH。卸载清理匹配的开始菜单快捷方式，保留用户配置、邮件数据和本机 Node.js。
+
+## 0.12.0 程序接入
+
+运行 `geekworm-mail capabilities` 查看功能。可在命令前加 `--data-dir <绝对路径>`，管理命令与 MCP 须使用同一目录。密码通过子进程私有标准输入提交，详见[账号接口](https://github.com/geekworm-com/geekworm-mail/blob/main/docs/ACCOUNT-API.md)。修改配置后下一次调用生效。升级后重连 MCP 并更新 Skill，保存服务器草稿改用 mail_draft。

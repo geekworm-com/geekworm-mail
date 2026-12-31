@@ -1,16 +1,18 @@
+import { customRoot } from '../directory'
 import { createHash } from 'node:crypto'
 import { join, isAbsolute } from 'node:path'
 import { mkdirSync, mkdtempSync, rmdirSync, writeFileSync, rmSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { MailError } from '../model'
 
-export const configFile = join(__dirname, 'config.json')
+export const configFile = join(customRoot ?? __dirname, 'config.json')
 
 export function attachmentCache() {
   return join(dataRoot(), 'attachments')
 }
 
 export function dataRoot() {
+  if(customRoot) return customRoot
   const base = process.env.LOCALAPPDATA
   if (!base || !isAbsolute(base)) throw new MailError('NO_LOCAL_APP_DATA')
   const dir = join(base, 'Geekworm', 'Mail')

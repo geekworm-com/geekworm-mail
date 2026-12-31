@@ -1,3 +1,5 @@
+import { listDrafts, readDraft, trashDraft, appendedRef } from './drafts'
+import { media } from './media'
 import { originalQuote, plainAlternative } from './quote'
 import { z } from 'zod'
 import { createHash, randomUUID } from 'node:crypto'
@@ -23,8 +25,9 @@ const emails = z.array(address).max(100)
 const draft = z
   .object({
     account: address.optional(),
-    action: z.enum(['new', 'reply', 'replyAll']).default('new'),
+    action: z.enum(['new', 'reply', 'replyAll', 'forward', 'fromDraft']).default('new'),
     ref: z.string().optional(),
+    includeAttachments: z.boolean().optional(),
     quote: z.boolean().optional(),
     to: emails.optional(),
     cc: emails.optional(),
@@ -51,10 +54,57 @@ const draft = z
   })
   .strict()
 export const sendSchema = draft.partial().extend({
-  mode: z.enum(['preview', 'draft', 'submit']).default('preview'),
+  mode: z.enum(['preview', 'submit']).default('preview'),
   previewId: z.string().uuid().optional(),
   confirmed: z.boolean().optional(),
 })
+export const draftSchema = z
+  .object({
+    action: z.enum(['list', 'get', 'create', 'update', 'delete']).optional(),
+    account: address.optional(),
+    ref: z.string().optional(),
+    message: draft.partial().optional(),
+    limit: z.number().int().min(1).max(200).optional(),
+    offset: z.number().int().nonnegative().optional(),
+    mode: z.enum(['preview', 'submit']).default('preview'),
+    confirmed: z.boolean().optional(),
+    previewId: z.string().uuid().optional(),
+  })
+  .strict()
+export async function drafts(s: Store, input: unknown) {
+  const o = draftSchema.parse(input)
+  if (o.mode === 'submit') {
+    if (Object.keys(o).some((k) => !['mode', 'previewId', 'confirmed'].includes(k)))
+      throw new MailError('INVALID_INPUT')
+    return send(
+      s,
+      { mode: 'submit', confirmed: o.confirmed, previewId: o.previewId },
+      Object.keys(o),
+      true,
+    )
+  }
+  if (o.confirmed !== undefined || o.previewId) throw new MailError('INVALID_INPUT')
+  const action = o.action ?? 'list'
+  if (action === 'list' && !o.ref && !o.message) return listDrafts(s, o.account, o.limit, o.offset)
+  if (action === 'get' && o.ref && !o.message) {
+    const { fields, files, version } = await readDraft(s, o.ref, o.account)
+    return { ...fields, version, attachments: files.map(({ content, ...f }) => f) }
+  }
+  if (
+    !['create', 'update', 'delete'].includes(action) ||
+    (action === 'create') === !!o.ref ||
+    (action === 'delete') === !!o.message
+  )
+    throw new MailError('INVALID_INPUT')
+  if (
+    o.message?.action === 'fromDraft' ||
+    (action === 'update' && (o.message?.action || o.message?.ref)) ||
+    o.message?.account
+  )
+    throw new MailError('INVALID_INPUT')
+  return send(s, { ...o.message, account: o.account, mode: 'preview' }, [], true, { action, ref: o.ref })
+}
+type Edit = { action: string; ref?: string }
 type Draft = z.output<typeof draft>
 function file(path: string) {
   try {
@@ -68,7 +118,35 @@ const digest = (v: string | Buffer) => createHash('sha256').update(v).digest('he
 function targets(value: unknown) {
   return parse(String(value || ''), { flatten: true }).map((t) => t.address || '')
 }
-async function compose(s: Store, d: Draft, id: string) {
+async function compose(s: Store, d: Draft, id: string, edit?: Edit) {
+  const existing = edit?.ref ?? (d.action === 'fromDraft' ? d.ref : undefined)
+  if (d.action === 'fromDraft' && !existing) throw new MailError('INVALID_DRAFT_REF')
+  const base = existing ? await readDraft(s, existing, d.account) : undefined
+  if (base) {
+    if (!edit && (d.to || d.cc || d.bcc || d.subject || d.body || d.bodyFile || d.attachments.length))
+      throw new MailError('UPDATE_DRAFT_FIRST')
+    const fields = base.fields
+    d = {
+      ...d,
+      ref: undefined,
+      action: 'new',
+      account: fields.account,
+      to: d.to ?? fields.to,
+      cc: d.cc ?? fields.cc,
+      bcc: d.bcc ?? fields.bcc,
+      subject: d.subject ?? fields.subject,
+      body: d.bodyFile ? undefined : (d.body ?? fields.body),
+      format: d.body === undefined && !d.bodyFile ? fields.format : d.format,
+    }
+  }
+  const forward = d.action === 'forward'
+  if (!forward && d.includeAttachments !== undefined) throw new MailError('INVALID_INPUT')
+  if (forward) {
+    if (d.quote === false) throw new MailError('FORWARD_REQUIRES_ORIGINAL')
+    if (d.body === undefined && !d.bodyFile) d.body = ''
+    if (d.format === 'text') d.format = 'markdown'
+  }
+
   if ((d.action === 'new') !== (d.ref === undefined) || d.ref === '') throw new MailError('INVALID_REF')
   const original = d.ref ? s.resolve(d.ref, d.account) : undefined
   const a = original?.account ?? s.account(d.account),
@@ -80,7 +158,14 @@ async function compose(s: Store, d: Draft, id: string) {
   let subject = d.subject
   let inReplyTo: string | undefined
   let references: string[] = []
-  if (r) {
+  if (base) {
+    references = base.fields.references
+    inReplyTo = base.fields.inReplyTo
+  }
+  if (r && forward) {
+    subject ??= 'Fwd: ' + String(r.subject)
+    if (!primary?.length) throw new MailError('EXPLICIT_TO_REQUIRED')
+  } else if (r) {
     const from = targets(r.from_addr),
       reply = targets(r.reply_to)
     const hasHeader = /^reply-to:/im.test(String(r.headers))
@@ -122,10 +207,11 @@ async function compose(s: Store, d: Draft, id: string) {
   const to = unique(primary ?? []),
     cc = unique(copies ?? cfg.cc),
     bcc = unique(d.bcc ?? [])
-  if (!to.length || !subject?.trim()) throw new MailError('RECIPIENT_OR_SUBJECT_REQUIRED')
+  if (!edit && (!to.length || !subject?.trim())) throw new MailError('RECIPIENT_OR_SUBJECT_REQUIRED')
+  if (edit && d.body === undefined && !d.bodyFile) d.body = ''
   if ((d.body === undefined) === (d.bodyFile === undefined)) throw new MailError('BODY_REQUIRED')
   const body = d.bodyFile ? file(d.bodyFile).toString('utf8') : d.body!
-  if (!body.trim() || body.length > 300000) throw new MailError('INVALID_BODY')
+  if ((!edit && !forward && !body.trim()) || body.length > 300000) throw new MailError('INVALID_BODY')
   let html =
     d.format === 'markdown'
       ? new MarkdownIt({ html: false }).render(body)
@@ -143,18 +229,39 @@ async function compose(s: Store, d: Draft, id: string) {
     }
     return { name, cid: f.cid, content, sha256: digest(content), size: content.length }
   })
+  if (base)
+    for (const f of base.files) {
+      if (f.cid) cids.add(f.cid)
+      files.push({ ...f, content: Buffer.from(f.content) })
+    }
+  if (forward && r && d.includeAttachments !== false) {
+    for (const part of s.get(d.ref!, a.address).attachments) {
+      if (part.cid && String(r.html).includes('cid:' + String(part.cid).replace(/^<|>$/g, ''))) continue
+      const item = await media(s, { ref: d.ref!, part: String(part.part) })
+      const content = file(item.path)
+      if (digest(content) !== item.sha256) throw new MailError('CONTENT_CHANGED')
+      files.push({
+        name: item.name.replace(/[\\/\r\n]/g, '_'),
+        cid: undefined,
+        content,
+        size: content.length,
+        sha256: item.sha256,
+      })
+    }
+  }
   for (const match of html?.matchAll(/\bcid:([^"'\s>]+)/gi) ?? [])
     if (!cids.has(match[1])) throw new MailError('MISSING_INLINE_IMAGE')
   if (d.quote && !r) throw new MailError('INVALID_REF')
-  const quote = r && d.ref && d.quote !== false
-    ? await originalQuote(s, d.ref, r, id, html !== undefined, warnings)
-    : undefined
+  const quote =
+    r && d.ref && d.quote !== false
+      ? await originalQuote(s, d.ref, r, id, html !== undefined, warnings)
+      : undefined
   let text = html === undefined ? body : plainAlternative(html)
   if (quote) {
     text += '\n\n' + quote.text
     if (html !== undefined) {
       const end = html.search(/<\/body\s*>/i)
-      html = end < 0 ? html + quote.html : html.slice(0,end) + quote.html + html.slice(end)
+      html = end < 0 ? html + quote.html : html.slice(0, end) + quote.html + html.slice(end)
     }
     files.push(...quote.images)
   }
@@ -163,13 +270,14 @@ async function compose(s: Store, d: Draft, id: string) {
     quotedImages: quote?.images.length ?? 0,
     omittedImages: quote?.omitted ?? 0,
     text,
-    action: d.action,
-    ref: d.ref,
+    action: edit?.action ?? (base ? 'fromDraft' : d.action),
+    draftVersion: base?.version,
+    ref: existing ?? d.ref,
     from: a.address,
     to,
     cc,
     bcc,
-    subject: line.parse(subject),
+    subject: edit && !subject ? '' : line.parse(subject),
     body,
     format: d.format,
     html,
@@ -245,14 +353,20 @@ function refusalDetails(info: unknown) {
 }
 
 const lifetime = 30 * 60 * 1000
-export async function send(s: Store, o: z.output<typeof sendSchema>, keys: string[]) {
+export async function send(
+  s: Store,
+  o: z.output<typeof sendSchema>,
+  keys: string[],
+  saving = false,
+  edit?: Edit,
+) {
   const { mode, confirmed, previewId, ...d } = o
   const dir = join(dataRoot(), 'tmp')
   if (mode === 'preview') {
     if (confirmed !== undefined || previewId) throw new MailError('INVALID_INPUT')
     const id = randomUUID(),
       expires = Date.now() + lifetime
-    const { preview, hash } = await compose(s, draft.parse(d), id)
+    const { preview, hash } = await compose(s, draft.parse(d), id, edit)
     for (const f of readdirSync(dir)) {
       if (/^preview-[a-f0-9-]{36}$/.test(f)) {
         try {
@@ -260,7 +374,7 @@ export async function send(s: Store, o: z.output<typeof sendSchema>, keys: strin
         } catch {}
       }
     }
-    const payload = Buffer.from(JSON.stringify({ id, expires, version: VERSION, d, hash }))
+    const payload = Buffer.from(JSON.stringify({ id, expires, version: VERSION, d, hash, saving, edit }))
     writeFileSync(join(dir, 'preview-' + id), protectPreview(payload), { flag: 'wx' })
     return { mode, previewId: id, expires: new Date(expires).toISOString(), ...preview }
   }
@@ -271,7 +385,7 @@ export async function send(s: Store, o: z.output<typeof sendSchema>, keys: strin
   )
     throw new MailError('EXPLICIT_CONFIRMATION_REQUIRED')
   const path = join(dir, 'preview-' + previewId)
-  const claim = path + '.submission'
+  const claim = path + (saving ? '.draft-submission' : '.submission')
   if (existsSync(claim)) {
     try {
       const prior = JSON.parse(readFileSync(claim, 'utf8'))
@@ -284,9 +398,15 @@ export async function send(s: Store, o: z.output<typeof sendSchema>, keys: strin
   }
   if (!existsSync(path)) throw new MailError('PREVIEW_EXPIRED')
   const saved = JSON.parse(unprotectPreview(readFileSync(path)).toString())
-  if (saved.id !== previewId || saved.expires <= Date.now() || saved.version !== VERSION)
+  if (
+    saved.saving !== saving ||
+    saved.id !== previewId ||
+    saved.expires <= Date.now() ||
+    saved.version !== VERSION
+  )
     throw new MailError('PREVIEW_EXPIRED')
-  const { a, preview: m, hash, files } = await compose(s, draft.parse(saved.d), previewId)
+  const { a, preview: m, hash, files } = await compose(s, draft.parse(saved.d), previewId, saved.edit)
+  if (saved.expires <= Date.now()) throw new MailError('PREVIEW_EXPIRED')
   if (hash !== saved.hash) throw new MailError('PREVIEW_CHANGED')
   const message: import('nodemailer').SendMailOptions = {
     from: m.from,
@@ -306,7 +426,22 @@ export async function send(s: Store, o: z.output<typeof sendSchema>, keys: strin
       contentDisposition: f.cid ? 'inline' : 'attachment',
     })),
   }
-  if (mode === 'draft') {
+  if (saving) {
+    if (m.action === 'delete') {
+      writeFileSync(claim, JSON.stringify({ complete: false, draft: 'unknown' }), {
+        flag: 'wx',
+        flush: true,
+      })
+      let result
+      try {
+        result = { complete: true, draft: 'trashed', ...(await trashDraft(s, m.ref!, m.draftVersion!)) }
+      } catch {
+        return { complete: false, draft: 'unknown', code: 'DRAFT_DELETE_UNVERIFIED' }
+      }
+      writeFileSync(claim, JSON.stringify(result))
+      rmSync(path, { force: true })
+      return result
+    }
     const c = connection(a)
     let attempted = false
     try {
@@ -323,9 +458,21 @@ export async function send(s: Store, o: z.output<typeof sendSchema>, keys: strin
       attempted = true
       const appended = await c.append(folder, mime.message, ['\\Draft', '\\Seen'])
       if (!appended) throw new MailError('DRAFT_UNVERIFIED')
+      const ref = appendedRef(a, folder, appended.uid, appended.uidValidity)
+      let previous: string | undefined
+      if (saved.edit.ref && ref) {
+        try {
+          await trashDraft(s, saved.edit.ref, m.draftVersion!)
+          previous = 'trashed'
+        } catch {
+          previous = 'unverified'
+        }
+      }
       const result = {
         mode,
-        complete: true,
+        ref,
+        previous,
+        complete: !!ref && (!saved.edit.ref || previous === 'trashed'),
         draft: 'saved',
         folder,
         messageId: m.messageId,
@@ -398,6 +545,15 @@ export async function send(s: Store, o: z.output<typeof sendSchema>, keys: strin
       }
   } finally {
     transport.close()
+  }
+  if (result.delivery === 'accepted' && m.action === 'fromDraft') {
+    try {
+      await trashDraft(s, m.ref!, m.draftVersion!)
+      result.draft = 'trashed'
+    } catch {
+      result.draft = 'unverified'
+      result.complete = false
+    }
   }
   try {
     writeFileSync(claim, JSON.stringify(result), { flush: true })

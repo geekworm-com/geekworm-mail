@@ -26,3 +26,7 @@
 升级或回退时，解压目标版本的兼容 macOS 包并再次运行安装脚本。安装文件如被手动改动会停止替换。请保留原包并事先备份数据。
 
 卸载前先运行 `~/.local/bin/geekworm-mail --uninstall`。核对清单后运行 `~/.local/bin/geekworm-mail --uninstall --confirmed`。保留账号、凭据、邮件库、附件缓存及个人文件。
+
+## 0.12.0 程序接入
+
+运行 `geekworm-mail capabilities` 查看功能。可在命令前加 `--data-dir <绝对路径>`，管理命令与 MCP 须使用同一目录。密码通过子进程私有标准输入提交，详见[账号接口](https://github.com/geekworm-com/geekworm-mail/blob/main/docs/ACCOUNT-API.md)。修改配置后下一次调用生效。升级后重连 MCP 并更新 Skill，保存服务器草稿改用 mail_draft。

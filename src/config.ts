@@ -1,5 +1,13 @@
 import { isDeepStrictEqual } from 'node:util'
-import { chmodSync, existsSync, lstatSync, readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  readFileSync,
+  writeFileSync,
+  renameSync,
+  rmSync,
+} from 'node:fs'
 import { configFile as file } from '@platform/local'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -63,9 +71,11 @@ function validate(data: unknown) {
   const rows = result.data.accounts
   if (rows.some((r) => !r.email && r.password)) throw new MailError('INVALID_CONFIG')
   const active = rows.filter((r) => r.email)
-  const input = active.map(({ email, password, ...fields }) => {
+  const input = active.map(({ email, password, enabled, ...fields }) => {
     if (
       'address' in fields ||
+      (enabled !== undefined && typeof enabled !== 'boolean') ||
+      (enabled === false && (fields.default || password)) ||
       !['imap', 'smtp'].every(
         (k) => z.object({ security: z.enum(['ssl', 'starttls']) }).safeParse(fields[k]).success,
       )
@@ -75,7 +85,7 @@ function validate(data: unknown) {
   })
   const parsed = configuration.safeParse(input)
   if (input.length && !parsed.success) throw new MailError('INVALID_CONFIG')
-  return { rows, active, configs: parsed.data ?? [] }
+  return { rows, active, configs: (parsed.data ?? []).filter((_, i) => active[i].enabled !== false) }
 }
 function parse(raw: string) {
   try {
@@ -132,7 +142,7 @@ export function testAccount(input: unknown) {
   const { configs, active } = validate({ accounts: [input] })
   if (!configs.length) throw new MailError('INVALID_CONFIG')
   const cfg = configs[0]
-  const db = new Store()
+  const db = active[0].password ? undefined : new Store()
   try {
     const owner = active[0].password
       ? {
@@ -144,9 +154,9 @@ export function testAccount(input: unknown) {
           sync_state: '',
           settings: '',
         }
-      : db.account(cfg.address)
+      : db!.account(cfg.address)
     return { ...owner, settings: JSON.stringify(cfg) }
   } finally {
-    db.close()
+    db?.close()
   }
 }

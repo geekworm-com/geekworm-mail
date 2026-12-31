@@ -150,5 +150,15 @@ delete --submit ID --confirmed
 - 每批 1 至 50 封同账号邮件。成功后使用 results 中的 newRef。删除仅移到回收站。恢复时用新引用执行 move，指定 INBOX 或其他目标。可以用 `search --latest --folder Trash` 显式查询回收站，将 Trash 换成实际路径。默认检索隐藏回收站，账号的显式包含和排除规则仍有效。
 - 文件夹仅支持已有父路径下的创建和普通叶子目录改名。系统目录、存在子目录或被同步配置直接引用的目录不可重命名。不能删除文件夹。
 - 若缺少 MOVE 则停止。服务器未返回 COPYUID、连接中断或本地提交异常时，先检查源和目标目录，再决定如何继续。批量操作可能部分完成，勿重试整批。
-- 保存草稿使用 `send --draft ID --confirmed` 或 `mail_send` 的 `mode=draft`、previewId、confirmed=true。先按发信流程生成并核对预览。草稿只写入 IMAP 草稿箱，不调用 SMTP。保存后，原预览不能再提交发信。需要发信时重新预览。
+- 保存服务器草稿改用 `draft create --json message.json`，确认后 `draft --submit ID --confirmed`。原预览不能用于发信。
+
 - `get REF --max-chars 32000 --offset 0` 对应 mail_get 的 maxChars、offset。文本、HTML 分别返回 lengths 和 nextOffset。默认每段 32000 字符，整批最多 200000 字符，truncated 为真时单独续读对应格式。搜索返回匹配总数、未读数和星标数，均以本机缓存范围为准。
+
+## 0.12.0 新增操作
+
+- 管理账号见[本地集成接口](../docs/ACCOUNT-API.md)。模型用 mail_accounts 查询 list 或 status，无密码管理权限。
+- 使用 `flags get REF`、`flags listLabels` 查询缓存。写入动作 markRead、markUnread、star、unstar、addLabel、removeLabel 接受一至五十个同账号引用。例如 `flags addLabel REF --label pending`，预览后 `flags --submit ID --confirmed`。标签采用标准 IMAP Keyword，使用不含空格的 ASCII 名称。通过 `search --label pending --read --unflagged` 筛选。
+- `stats --today --group-by domain` 查询本地统计。可选 folder、label、sender、domain 分组及 --from、--until、--account、--folder、--latest。以副本计数。检查 coverageComplete、gaps、unknownRole 和 unknownLabels，勿将缓存缺口当作零。
+- `draft list`、`draft get REF`、`draft update REF --json changes.json`、`draft delete REF` 均使用草稿引用。写入须确认。MCP 用 mail_draft，action 为 list/get/create/update/delete，account 和草稿 ref 在顶层，create/update 把邮件字段放进 message，回复类型及原信 ref 在 message 内。更新保留原附件，新附件追加。删除移至回收站。发送用 mail_send 的 action=fromDraft 和最新 ref 重新预览。
+- 转发预览示例 `{"action":"forward","ref":"原信引用","to":["user@example.invalid"],"body":"请协助核对","includeAttachments":true}`。默认含普通附件，改为 false 可排除。仅在任务已授权的邮件、收件人和内容范围内允许自动核对预览并提交。服务器结果未知时先核实。
+- `doctor` 默认离线，--online 追加登录检查。`cache status`、`cache usage`、`cache verify`、`cache rebuild-index` 分别查看概况、空间、完整性或重建索引。清理先用 `cache clean-attachments --older-than 90d` 或 `cache clean-eml`，可选 --account。核对后用同一子命令追加 `--submit ID --confirmed`，提交时在线检查可恢复性，无法核实则保留。只处理本地缓存，不删除服务器邮件。

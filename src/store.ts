@@ -93,6 +93,12 @@ export class Store {
       if (version() !== 1) throw new MailError('INCOMPATIBLE_DATABASE')
       this.db.exec('PRAGMA journal_mode=WAL')
       this.ensureListFields()
+      const missing = () =>
+        !this.db.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name='labels'").get()
+      if (missing())
+        this.write(() => {
+          if (missing()) this.db.exec('ALTER TABLE messages ADD COLUMN labels TEXT')
+        })
     } catch (e) {
       this.close()
       throw e
@@ -213,6 +219,7 @@ export class Store {
       inReplyTo: row.in_reply_to,
       references: row.refs,
       flagged: !!row.flagged,
+      labels: JSON.parse(String(row.labels)),
       deletedAt: row.deleted_at,
       stale:
         (state(account.sync_state).folders[String(row.folder)]?.validity ?? row.uid_validity) !==
@@ -246,8 +253,10 @@ export class Store {
       if (old) {
         if (old.mail_key !== key) throw new MailError('UID_CONFLICT')
         this.db
-          .prepare('UPDATE messages SET seen=?,flagged=?,synced_at=?,deleted_at=NULL WHERE id=?')
-          .run(+m.seen, +m.flagged, now, old.id)
+          .prepare(
+            'UPDATE messages SET seen=?,flagged=?,labels=?,synced_at=?,deleted_at=NULL WHERE id=?',
+          )
+          .run(+m.seen, +m.flagged, JSON.stringify(m.labels), now, old.id)
         return ref(a, String(old.record_id))
       }
       const id = randomUUID()
@@ -287,6 +296,9 @@ export class Store {
       this.db
         .prepare('INSERT INTO search_index(rowid,subject,body) VALUES(?,?,?)')
         .run(row.lastInsertRowid, m.subject, m.body)
+      this.db
+        .prepare('UPDATE messages SET labels=? WHERE id=?')
+        .run(JSON.stringify(m.labels), row.lastInsertRowid)
       const save = this.db.prepare(
         'INSERT INTO attachments(message_row,part,name,size,mime,cid) VALUES(?,?,?,?,?,?)',
       )
@@ -342,13 +354,26 @@ export class Store {
   reconcile(a: Account, folder: string, validity: number, flags: Flags[], missing: number[]) {
     if (!this.db.isTransaction) throw new MailError('TRANSACTION_REQUIRED')
     const now = new Date().toISOString()
-    const update = this.db.prepare(`UPDATE messages SET seen=?,flagged=?,synced_at=?,deleted_at=NULL
-      WHERE account_id=? AND folder=? AND uid_validity=? AND uid=? AND (seen<>? OR flagged<>? OR deleted_at IS NOT NULL)`)
+    const update = this.db
+      .prepare(`UPDATE messages SET seen=?,flagged=?,labels=?,synced_at=?,deleted_at=NULL
+      WHERE account_id=? AND folder=? AND uid_validity=? AND uid=? AND (seen<>? OR flagged<>? OR labels IS NOT ? OR deleted_at IS NOT NULL)`)
     let updated = 0,
       deleted = 0
     for (const f of flags)
       updated += Number(
-        update.run(+f.seen, +f.flagged, now, a.id, folder, validity, f.uid, +f.seen, +f.flagged).changes,
+        update.run(
+          +f.seen,
+          +f.flagged,
+          JSON.stringify(f.labels ?? []),
+          now,
+          a.id,
+          folder,
+          validity,
+          f.uid,
+          +f.seen,
+          +f.flagged,
+          JSON.stringify(f.labels ?? []),
+        ).changes,
       )
     const mark = this.db.prepare(
       'UPDATE messages SET deleted_at=? WHERE account_id=? AND folder=? AND uid_validity=? AND uid=? AND deleted_at IS NULL',

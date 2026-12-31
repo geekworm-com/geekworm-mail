@@ -34,7 +34,12 @@ export function connection(owner: Account, supplied?: string) {
 
 export function flagsOf(item: FetchMessageObject) {
   if (!item.flags) throw new MailError('FLAGS_MISSING')
-  return { uid: item.uid, seen: item.flags.has('\\Seen'), flagged: item.flags.has('\\Flagged') }
+  return {
+    uid: item.uid,
+    labels: [...item.flags].filter((x) => !x.startsWith('\\')).sort(),
+    seen: item.flags.has('\\Seen'),
+    flagged: item.flags.has('\\Flagged'),
+  }
 }
 const addresses = (a?: AddressObject | AddressObject[]) =>
   [a ?? []]
@@ -68,19 +73,26 @@ function splitParts(root: MessageStructureObject) {
 function repairCesu8(body: Buffer, encoding: string): Buffer | undefined {
   let bytes: Buffer
   switch (encoding.toLowerCase()) {
-    case 'base64': bytes = Buffer.from(body.toString('latin1'), 'base64'); break
-    case 'quoted-printable': bytes = require('libqp').decode(body); break
+    case 'base64':
+      bytes = Buffer.from(body.toString('latin1'), 'base64')
+      break
+    case 'quoted-printable':
+      bytes = require('libqp').decode(body)
+      break
     case '7bit':
     case '8bit':
-    case 'binary': bytes = body; break
-    default: return
+    case 'binary':
+      bytes = body
+      break
+    default:
+      return
   }
   if (isUtf8(bytes) || !bytes.includes(0xed)) return
 
   // Latin-1 maps bytes one-to-one. Leave unmatched or broken sequences untouched.
   const pairs = /\xed[\xa0-\xaf][\x80-\xbf]\xed[\xb0-\xbf][\x80-\xbf]/g
   const raw = bytes.toString('latin1')
-  const fixed = raw.replace(pairs, pair => {
+  const fixed = raw.replace(pairs, (pair) => {
     const high = ((pair.charCodeAt(1) & 15) << 6) | (pair.charCodeAt(2) & 63)
     const low = ((pair.charCodeAt(4) & 15) << 6) | (pair.charCodeAt(5) & 63)
     return Buffer.from(String.fromCodePoint(0x10000 + (high << 10) + low)).toString('latin1')

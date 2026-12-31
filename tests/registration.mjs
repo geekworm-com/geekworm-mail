@@ -106,7 +106,7 @@ execFileSync(harness, [setupTest], { stdio: 'inherit', windowsHide: true, env: {
   try {
     await probe.connect(transport,{timeout:10000})
     pid=transport.pid
-    assert.equal((await probe.listTools()).tools.length,9)
+    assert.equal((await probe.listTools()).tools.length,13)
   } finally {await probe.close()}
   writeFileSync(created.file,savedTemplate)
   assert.throws(()=>process.kill(pid,0))

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { createServer } from 'node:tls'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
-import { chmodSync, readFileSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs'
+import { existsSync, chmodSync, readFileSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { simpleParser } from 'mailparser'
@@ -192,6 +192,15 @@ export async function features({ root, exe, prefix, env, Store, saveSecret, cli,
     assert.equal(img.path, join(docs, '.._.._bad_.png'))
     console.log('PASS P4 binary decoding, attachment cache, lost file, name safety, EML and CID')
 
+    const forwarding={action:'forward',ref:original,to:['forward@example.invalid'],body:'FYI'}
+    const forwarded=await call('send',forwarding)
+    assert.equal(forwarded.status,'ok',JSON.stringify(forwarded))
+    assert.equal(forwarded.data.attachments[0].sha256,pdf.data.sha256)
+    assert.equal((await call('send',{...forwarding,includeAttachments:false})).data.attachments.length,0)
+    assert.equal((await cli('cache','usage')).data.emlBytes>0,true)
+    const clean=await cli('cache','clean-eml')
+    assert.equal(clean.data.count>0,true)
+    assert(existsSync(eml.data.path))
     const multi = put(8, { replyTo: 'a@example.invalid, b@example.invalid' })
     assert.equal(
       (await call('send', { action: 'reply', ref: multi, body: 'test' })).code,

@@ -27,6 +27,7 @@ export const searchSchema = z
     replyTo: text.optional(),
     unread: z.boolean().optional(),
     flagged: z.boolean().optional(),
+    label: text.optional(),
     hasAttachment: z.boolean().optional(),
     latest: z.boolean().optional(),
   })
@@ -98,7 +99,7 @@ const cursorSchema = z.object({
 })
 type Row = Record<string, string | number | null>
 const fields =
-  'id,record_id,priority,subject,seen,flagged,folder,received_at,sent_at,from_addr,to_addr,cc,reply_to,deleted_at,message_id,mail_key,in_reply_to,refs,body_preview,EXISTS(SELECT 1 FROM attachments WHERE message_row=messages.id) AS files'
+  'id,record_id,priority,subject,seen,flagged,labels,folder,received_at,sent_at,from_addr,to_addr,cc,reply_to,deleted_at,message_id,mail_key,in_reply_to,refs,body_preview,EXISTS(SELECT 1 FROM attachments WHERE message_row=messages.id) AS files'
 const current =
   "account_id=? AND id<=? AND NOT EXISTS(SELECT 1 FROM json_each(?, '$.folders') f WHERE f.key=messages.folder AND json_extract(f.value,'$.validity')<>messages.uid_validity)"
 function listItem(a: Account, r: Row) {
@@ -121,6 +122,7 @@ function listItem(a: Account, r: Row) {
     folder: r.folder,
     seen: !!r.seen,
     flagged: !!r.flagged,
+    labels: JSON.parse(String(r.labels)),
     deletedAt: r.deleted_at,
     hasAttachment: !!r.files,
     preview: r.body_preview,
@@ -163,7 +165,7 @@ function snapshot(
   }
 }
 function paginate(p: ReturnType<typeof snapshot>, limit: number, rows: Row[]) {
-  const stamp = digest(rows.map((x) => [x.record_id, x.seen, x.flagged, x.deleted_at]))
+  const stamp = digest(rows.map((x) => [x.record_id, x.seen, x.flagged, x.labels, x.deleted_at]))
   if (p.offset && stamp !== p.stamp) throw new MailError('RESULT_CHANGED_REFRESH')
   const offset = p.offset + limit
   const nextCursor =
@@ -217,6 +219,7 @@ export function search(s: Store, o: z.output<typeof searchSchema>, ok = true) {
     !o.includeDeleted &&
     o.unread === undefined &&
     o.flagged === undefined &&
+    !o.label &&
     o.hasAttachment === undefined
   const boundary = track ? JSON.parse(a.list_state)[scope] : undefined
   if (boundary) {
@@ -241,6 +244,7 @@ export function search(s: Store, o: z.output<typeof searchSchema>, ok = true) {
   add("instr(lower(to_addr||', '||cc),lower(?))", o.recipient)
   add("instr(lower(coalesce(nullif(reply_to,''),from_addr)),lower(?))", o.replyTo)
   add('seen=?', o.unread === undefined ? undefined : +!o.unread)
+  add('EXISTS(SELECT 1 FROM json_each(labels) WHERE value=? COLLATE NOCASE)', o.label)
   add('flagged=?', o.flagged === undefined ? undefined : +o.flagged)
   add(
     'EXISTS(SELECT 1 FROM attachments WHERE message_row=messages.id)=?',
@@ -274,7 +278,7 @@ export function search(s: Store, o: z.output<typeof searchSchema>, ok = true) {
   const lookup = () =>
     s.db
       .prepare(
-        'SELECT id,record_id,seen,flagged,deleted_at FROM messages WHERE ' +
+        'SELECT id,record_id,seen,flagged,labels,deleted_at FROM messages WHERE ' +
           where.join(' AND ') +
           ' ORDER BY received_at DESC,id DESC',
       )
@@ -296,29 +300,7 @@ export function search(s: Store, o: z.output<typeof searchSchema>, ok = true) {
   }
   const info = paginate(p, o.limit, rows)
   const items = pageItems(s, a, rows.slice(p.offset, p.offset + o.limit))
-  const folders = o.folder
-    ? [o.folder]
-    : Object.keys(progress).filter((f) => o.includeDeleted || !progress[f].hidden)
-  const gaps = folders.flatMap((folder) => {
-    const f = progress[folder]
-    if (!f?.covered.length) return [{ folder, from: o.from, until: o.until }]
-    const missing = []
-    // Use the same instants as the SQL filter. Coverage is stored as half-open days.
-    let start = from?.slice(0, 10) ?? f.covered[0].from
-    const end = until
-      ? new Date(Date.parse(until) + 86399999).toISOString().slice(0, 10)
-      : f.covered.at(-1)!.until
-    if (!from && until)
-      missing.push({ folder, from: undefined, until: end < start ? end : start })
-    if (o.from && !o.until && start >= end) return [{ folder, from: start, until: undefined }]
-    for (const r of f.covered) {
-      if (start >= end) break
-      if (start < r.from) missing.push({ folder, from: start, until: r.from < end ? r.from : end })
-      if (r.until > start) start = r.until
-    }
-    if (start < end) missing.push({ folder, from: start, until: end })
-    return missing
-  })
+  const { folders, gaps } = coverage(a, o)
   if (
     track &&
     p.ok &&
@@ -370,7 +352,7 @@ export function thread(s: Store, o: z.output<typeof threadSchema>) {
   const p = snapshot(s, a, o, true)
   const rows = s.db
     .prepare(
-      'SELECT id,record_id,seen,flagged,deleted_at,mail_key,message_id,refs,in_reply_to FROM messages WHERE ' +
+      'SELECT id,record_id,seen,flagged,labels,deleted_at,mail_key,message_id,refs,in_reply_to FROM messages WHERE ' +
         current +
         (o.includeDeleted ? '' : ' AND deleted_at IS NULL') +
         ' ORDER BY coalesce(sent_at,received_at),id',
@@ -429,4 +411,32 @@ export function thread(s: Store, o: z.output<typeof threadSchema>) {
     scope: 'Only cached messages in this account. Private or unsynced replies may be missing.',
     folders: state(a.sync_state).folders,
   }
+}
+
+export function coverage(a: Account, o: z.output<typeof searchSchema>) {
+  const progress = state(a.sync_state).folders
+  const { from, until } = interval(o)
+  const folders = o.folder
+    ? [o.folder]
+    : Object.keys(progress).filter((f) => o.includeDeleted || !progress[f].hidden)
+  const gaps = folders.flatMap((folder) => {
+    const f = progress[folder]
+    if (!f?.covered.length) return [{ folder, from: o.from, until: o.until }]
+    const missing = []
+    // Use the same instants as the SQL filter. Coverage is stored as half-open days.
+    let start = from?.slice(0, 10) ?? f.covered[0].from
+    const end = until
+      ? new Date(Date.parse(until) + 86399999).toISOString().slice(0, 10)
+      : f.covered.at(-1)!.until
+    if (!from && until) missing.push({ folder, from: undefined, until: end < start ? end : start })
+    if (o.from && !o.until && start >= end) return [{ folder, from: start, until: undefined }]
+    for (const r of f.covered) {
+      if (start >= end) break
+      if (start < r.from) missing.push({ folder, from: start, until: r.from < end ? r.from : end })
+      if (r.until > start) start = r.until
+    }
+    if (start < end) missing.push({ folder, from: start, until: end })
+    return missing
+  })
+  return { folders, gaps }
 }

@@ -4,13 +4,15 @@
 
 **Geekworm Mail is a local email MCP server and command-line tool (CLI) for Windows and macOS.** Work in natural language with Codex, WorkBuddy, or any client that supports local MCP over stdio. You can also run commands directly and use JSON results in scripts. Both modes share the same accounts and cache.
 
-## Download 0.11.0
+## Download 0.12.0
 
-**[Windows x64 ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.11.0/Geekworm-Mail-0.11.0-win-x64.zip)** · **[macOS ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.11.0/Geekworm-Mail-0.11.0-macos.zip)**
+**[Windows x64 ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.12.0/Geekworm-Mail-0.12.0-win-x64.zip)** · **[macOS ZIP](https://github.com/geekworm-com/geekworm-mail/releases/download/v0.12.0/Geekworm-Mail-0.12.0-macos.zip)**
+
+**Upgrading to 0.12.0**　Use `mail_draft` to save drafts. The old send draft mode has been removed. Forwarding supports preauthorized tasks. Use `--data-dir` to select a separate store. See the [account API](docs/ACCOUNT-API.md) and [usage guide](packaging/USAGE.md) in Chinese.
 
 Read the included `INSTALL.md` first. Both platforms require local Node.js 22.23.4+ with SQLite and FTS5.
 
-**macOS** CLI and discovery of all nine tools in the Codex engine were tested on a Mac mini M4. Intel Macs and a cold launch from Finder remain unverified. See the macOS quick start below.
+**macOS** supports CLI and local MCP. Intel Macs and a cold launch from Finder remain unverified.
 
 **Windows x64** also requires .NET Framework 4.x. The installer checks the system runtime first, then the one bundled with WorkBuddy. If SQLite and FTS5 checks pass, no additional setup is needed. Otherwise install [Node.js LTS for Windows x64](https://nodejs.org/en/download) with Add to PATH enabled and click 重新检测 (Retry).
 
@@ -70,7 +72,7 @@ Alternatively, run `start "" /wait ".\install.exe" --silent --register codex` in
 
 Select a saved mailbox and click **检查连接** (Check connection) to retest it, or **编辑** (Edit) to change its settings. Leave the password blank to reuse it if the address and server settings are unchanged. Click **打开配置目录** (Open configuration folder) to find `config.json`.
 
-Restart your registered AI client and check that all nine mail tools appear.
+Restart your registered AI client and check that all thirteen mail tools appear.
 
 ### 3. Multiple accounts and CLI setup
 
@@ -108,7 +110,11 @@ geekworm-mail search CRC --account a@example.invalid
 | `mail_get` | `get` | Read bodies, quoted text, and headers |
 | `mail_thread` | `thread` | Follow message references within the selected account |
 | `mail_media` | `media` | Download attachments, inline images, and original EML files |
-| `mail_send` | `send` | Preview, save an IMAP draft, submit with approval, reply, or reply all |
+| `mail_send` | `send` | Compose, reply, reply all, forward, or send a saved draft |
+| `mail_accounts` | `account list/status` | Read account and credential status |
+| `mail_flags` | `flags` | Read, unread, star and IMAP keywords |
+| `mail_stats` | `stats` | Grouped counts, local by default |
+| `mail_draft` | `draft` | List, read, create, update and trash IMAP drafts |
 | `mail_sync` | `sync` | Check progress, sync changes, or backfill history |
 | `mail_move` | `move` | Move or restore exact copies |
 | `mail_delete` | `delete` | Move to Trash only |

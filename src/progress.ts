@@ -3,6 +3,7 @@ import { MailError } from './model'
 export type Range = { from: string; until: string }
 export type Progress = {
   hidden?: boolean
+  role?:string
   validity: number
   high?: number
   covered: Range[]
@@ -17,7 +18,7 @@ export type State = {
   lease?: { token: string; expires: number }
   lastError?: string
 }
-export type Flags = { uid: number; seen: boolean; flagged: boolean }
+export type Flags = { uid: number; seen: boolean; flagged: boolean; labels?:string[] }
 export function state(json: string): State {
   const value = JSON.parse(json)
   value.folders = Object.assign(Object.create(null), value.folders)
